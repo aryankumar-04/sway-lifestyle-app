@@ -1,0 +1,553 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Notes — My Evernote</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="9470af13f1891f4f===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#6B4EFF',
+        'on-primary': '#FFFFFF',
+        'brand-purple': '#BEA1FF',
+        'brand-fab': '#C39FFF',
+        'accent-yellow': '#F4C042',
+        'accent-blue': '#44A5E6',
+        'accent-pink': '#F980BB',
+        'accent-orange': '#F28B50',
+        'grad-purple': '#B99CFA',
+        'grad-pink': '#F980BB',
+        'grad-yellow': '#F2C852',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#1A1408',
+        'light-on-surface-muted': '#55535A',
+        'light-surface-card': '#F6F5F8',
+        'light-surface-raised': '#FFFFFF',
+        'light-card-lavender': '#F5F0FF',
+        'light-card-blue': '#EBF7FF',
+        'light-card-pink': '#FFF3F9',
+        'light-card-yellow': '#FFF8E6',
+        'light-nav-bg': '#19024C',
+        'light-nav-circle': '#3B2566',
+        'light-border-subtle': '#E8E6EE',
+        'light-see-all': '#6B4EFF',
+        'dark-surface': '#0F0A1F',
+        'dark-on-surface': '#F5F3FF',
+        'dark-on-surface-muted': '#A9A3C2',
+        'dark-surface-card': '#1B1433',
+        'dark-surface-raised': '#241B42',
+        'dark-card-lavender': '#231B3E',
+        'dark-card-blue': '#16203B',
+        'dark-card-pink': '#2B1733',
+        'dark-card-yellow': '#2B221C',
+        'dark-nav-bg': '#241556',
+        'dark-nav-circle': '#35236E',
+        'dark-border-subtle': '#2F264A',
+        'dark-see-all': '#BEA1FF',
+      },
+      borderRadius: {
+        'xs': '6px',
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '20px',
+        'bottom-safe': '140px',
+      },
+      fontFamily: {
+        'stat': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'stat-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['19px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'nav-pill': '300ms',
+        'sheet-enter': '320ms',
+        'chart-fill': '600ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'nav-pill': '0ms',
+        'sheet-enter': '0ms',
+        'chart-fill': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'nav-pill': 'cubic-bezier(0.0, 0.0, 0.2, 1.0)',
+        'sheet-enter': 'cubic-bezier(0.22, 1.15, 0.36, 1)',
+        'chart-fill': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .grad-circle { background: linear-gradient(135deg, #B99CFA 0%, #F980BB 55%, #F2C852 100%); }
+    .pressable { transition: transform 120ms ease-out; }
+    .pressable:active { transform: scale(0.96); }
+    .sheet-panel { transition: transform 320ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 220ms ease-out; }
+    .sheet-scrim { transition: opacity 220ms ease-out; }
+  </style>
+  <script>
+    (function() {
+      var isDark = false;
+      try {
+        var params = new URLSearchParams(window.location.search);
+        if (params.get('theme') === 'dark') isDark = true;
+        else if (params.get('theme') === 'light') isDark = false;
+        else if (localStorage.getItem('evernote_theme') === 'dark') isDark = true;
+      } catch (e) {}
+      if (isDark) document.documentElement.classList.add('dark');
+    })();
+  </script>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-brand-purple/30">
+
+  <div class="w-full max-w-[430px] mx-auto min-h-screen relative flex flex-col px-page-margin pt-4 pb-bottom-safe">
+    <!-- Top Bar -->
+    <header class="flex items-center justify-between gap-3 mb-5">
+      <button type="button" onclick="openThemeSheet()" aria-label="Open profile and theme settings" class="pressable min-w-[48px] min-h-[48px] flex items-center justify-center rounded-full">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBCkbuhDzhP_k109orbjwgvVCOL77WkvBT_mfSOTZX__kGz5FOFcBuzLXwZ-5FGf8bM_tR-goi4AVkcn5ev-h9G4s8zfn1miZ9ZnN4ZsCTzQJ0D_AFvtl28E6ZwuEiWE96zO08HNjTz8OCZ6xbWtUcBPQBiExw0jCoej_jMHpIMZz2ZOM0kZYDB2ENuMCih-Vgt4TBldOTQxeEB4bE_ufPXX9oOdOj1gmukd0FJBxi9qbGLTDT9" alt="J.Snow avatar" class="w-11 h-11 rounded-full object-cover border border-light-border-subtle dark:border-dark-border-subtle" data-stitch-original-src="d443b803c716e0a7===../../images/avatar_jsnow.jpg">
+      </button>
+      <div class="flex items-center gap-2.5">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" aria-label="Search" class="pressable w-[52px] h-[52px] rounded-full border border-light-border-subtle dark:border-dark-border-subtle bg-light-surface dark:bg-dark-surface-card flex items-center justify-center text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]">search</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" aria-label="More options" class="pressable w-[52px] h-[52px] rounded-full border border-light-border-subtle dark:border-dark-border-subtle bg-light-surface dark:bg-dark-surface-card flex items-center justify-center text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]">more_horiz</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Browse Section -->
+    <section class="mb-6">
+      <h1 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Browse</h1>
+      <div class="grid grid-cols-4 gap-3">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable flex flex-col items-center gap-2">
+          <span class="w-full aspect-square max-w-[72px] rounded-md bg-light-card-lavender dark:bg-dark-card-lavender flex items-center justify-center">
+            <span class="material-symbols-outlined text-[28px] text-brand-purple" style="font-variation-settings: &#39;FILL&#39; 1;">star</span>
+          </span>
+          <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Shortcut</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable flex flex-col items-center gap-2">
+          <span class="w-full aspect-square max-w-[72px] rounded-md bg-light-card-blue dark:bg-dark-card-blue flex items-center justify-center">
+            <span class="material-symbols-outlined text-[26px] text-accent-blue" style="font-variation-settings: &#39;FILL&#39; 1;">sell</span>
+          </span>
+          <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Tags</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable flex flex-col items-center gap-2">
+          <span class="w-full aspect-square max-w-[72px] rounded-md bg-light-card-yellow dark:bg-dark-card-yellow flex items-center justify-center">
+            <span class="material-symbols-outlined text-[26px] text-accent-yellow" style="font-variation-settings: &#39;FILL&#39; 1;">schedule</span>
+          </span>
+          <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Recent</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable flex flex-col items-center gap-2">
+          <span class="w-full aspect-square max-w-[72px] rounded-md bg-light-card-pink dark:bg-dark-card-pink flex items-center justify-center">
+            <span class="material-symbols-outlined text-[26px] text-accent-pink" style="font-variation-settings: &#39;FILL&#39; 1;">group</span>
+          </span>
+          <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Shared</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Daily Notes -->
+    <section class="mb-6">
+      <div class="flex items-start justify-between mb-3">
+        <div>
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Daily Notes</h2>
+          <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm" id="notes-count">4 Notes</p>
+        </div>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable min-h-[48px] px-2 -mr-2 font-label text-label-lg text-light-see-all dark:text-dark-see-all" data-design-text-token="label-lg">See All</button>
+      </div>
+
+      <div id="notes-list" class="flex flex-col gap-gutter-md">
+        <!-- Note 1 -->
+        <article class="pressable relative overflow-hidden rounded-xl p-4 bg-light-card-lavender dark:bg-dark-card-lavender">
+          <svg class="absolute right-1 bottom-1 w-28 h-24 opacity-15 dark:opacity-10 pointer-events-none" viewBox="0 0 120 90" fill="none" aria-hidden="true">
+            <path d="M10 80L45 25L75 65L95 40L118 80H10Z" fill="#BEA1FF"></path>
+          </svg>
+          <div class="relative z-10">
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">✨Sketch One UIScreen..</h3>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-1 mb-3.5 truncate" data-design-text-token="body-sm">Four app project unfinished..</p>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-brand-purple text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">calendar_today</span>13 Jan 2027
+                </span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-accent-pink text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">target</span>High Priority
+                </span>
+              </div>
+              <div class="flex -space-x-1.5 shrink-0">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrANPN2GCOMjnUX7Um3oNx4RIOxrGTAgcYXs7z54U_Tpius0eUmQQDLzR4S-xN0e17Ie5eDJ8_lE-b1KcPAM_uT-DpBiFJKJSU49S2cXjzReoX-uenIW4PcySLdSPhx9vDPci9YGOal6SmKRahwDrDXpkxx5ssU9FhWIqYeMt8O91mg0n9Y0Rb_LIAIEakG23xGdjopOk3pW3lMQEYjecDAS2uTCluRwULHoPpUwS11C1-e1dkTLub0C" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-lavender dark:ring-dark-card-lavender" data-stitch-original-src="ec06703bdbeb5d13===../../images/avatar_collab_1.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAfsBniDlUan0CCd3e9CYg0Fwk9YTwpet8T1YG0TWc9T5JX3eHqCFZjamDFvNgT-yYUpSIt7Njrronwk0L8Qx2NfL3G1eHq7Cm_0CdWiGwNQknBWLpfDxzJLGs2L7-4qTYu1FGmlOFdpo-ZfW_KJM51uLz44-Kxv0XZU9OB_0UZsTSlq17di0HkMhVC6BsAUAEY9mG12CtjSBRMi-OmkK3CYTZ90MvkkvouqwdYGK2WgQc8PhUO6YlHbw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-lavender dark:ring-dark-card-lavender" data-stitch-original-src="0166edaf04445e31===../../images/avatar_collab_2.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBkHdT4bALzQzF4ryPxy07K2PkB2FMgznGhM6l8idHHP81y7BeBEjsEYdIiIfLAzCbbr-sIpplwf8dYI9dxy_LF2M4aEfAaHhiu_vOGybCnZS8rzckrTFwv4YF1nApRDljAYCm_CqUAaoof6yLtisdgrMmFkGiG1wS60eR0PS9W4hvn5B2UkafLRvxiR-EwGmefdzPNHiF_ohSt9YU4mQra827jQSjmvadr9_ICOIz7MWS9oXaTOfqIKw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-lavender dark:ring-dark-card-lavender" data-stitch-original-src="a4f88b922c2fdba7===../../images/avatar_collab_3.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDfdzWNR8VCm3zsXKMBsSYXkzX2c2zbBW3NR26eevkPRnRRz7xiDltUp4rjj5CnTQXgC4b94itlp3FCSlncndl1bnuGTEtiQ_DOjpTp1BrIn89GBekZAlVhO02j1aJjWitQvOMwsnjAEXlaDGVvyjErXakLBmY01fTVbAb-JJ3imjlz2mRIvA0JWxks8M-HCHOvRPa1UnxNNCfX5UQ7yg0toR86xWj7Optgc7niI5OoeBvOPUG0wYwThg" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-lavender dark:ring-dark-card-lavender" data-stitch-original-src="b591a3e6acd33f2b===../../images/avatar_collab_4.jpg">
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Note 2 -->
+        <article class="pressable relative overflow-hidden rounded-xl p-4 bg-light-card-blue dark:bg-dark-card-blue">
+          <svg class="absolute right-2 bottom-1 w-24 h-24 opacity-15 dark:opacity-10 pointer-events-none" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <rect x="25" y="15" width="52" height="68" rx="6" transform="rotate(-10 25 15)" stroke="#44A5E6" stroke-width="3"></rect>
+            <line x1="36" y1="35" x2="66" y2="30" stroke="#44A5E6" stroke-width="3"></line>
+            <line x1="38" y1="48" x2="68" y2="43" stroke="#44A5E6" stroke-width="3"></line>
+          </svg>
+          <div class="relative z-10">
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">🧠Review yesterday&#39;s designs..</h3>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-1 mb-3.5 truncate" data-design-text-token="body-sm">There are many question about..</p>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-accent-blue text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">calendar_today</span>11 Jan 2027
+                </span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-accent-pink text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">target</span>Productive
+                </span>
+              </div>
+              <div class="flex -space-x-1.5 shrink-0">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrANPN2GCOMjnUX7Um3oNx4RIOxrGTAgcYXs7z54U_Tpius0eUmQQDLzR4S-xN0e17Ie5eDJ8_lE-b1KcPAM_uT-DpBiFJKJSU49S2cXjzReoX-uenIW4PcySLdSPhx9vDPci9YGOal6SmKRahwDrDXpkxx5ssU9FhWIqYeMt8O91mg0n9Y0Rb_LIAIEakG23xGdjopOk3pW3lMQEYjecDAS2uTCluRwULHoPpUwS11C1-e1dkTLub0C" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-blue dark:ring-dark-card-blue" data-stitch-original-src="ec06703bdbeb5d13===../../images/avatar_collab_1.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAfsBniDlUan0CCd3e9CYg0Fwk9YTwpet8T1YG0TWc9T5JX3eHqCFZjamDFvNgT-yYUpSIt7Njrronwk0L8Qx2NfL3G1eHq7Cm_0CdWiGwNQknBWLpfDxzJLGs2L7-4qTYu1FGmlOFdpo-ZfW_KJM51uLz44-Kxv0XZU9OB_0UZsTSlq17di0HkMhVC6BsAUAEY9mG12CtjSBRMi-OmkK3CYTZ90MvkkvouqwdYGK2WgQc8PhUO6YlHbw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-blue dark:ring-dark-card-blue" data-stitch-original-src="0166edaf04445e31===../../images/avatar_collab_2.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBkHdT4bALzQzF4ryPxy07K2PkB2FMgznGhM6l8idHHP81y7BeBEjsEYdIiIfLAzCbbr-sIpplwf8dYI9dxy_LF2M4aEfAaHhiu_vOGybCnZS8rzckrTFwv4YF1nApRDljAYCm_CqUAaoof6yLtisdgrMmFkGiG1wS60eR0PS9W4hvn5B2UkafLRvxiR-EwGmefdzPNHiF_ohSt9YU4mQra827jQSjmvadr9_ICOIz7MWS9oXaTOfqIKw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-blue dark:ring-dark-card-blue" data-stitch-original-src="a4f88b922c2fdba7===../../images/avatar_collab_3.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDfdzWNR8VCm3zsXKMBsSYXkzX2c2zbBW3NR26eevkPRnRRz7xiDltUp4rjj5CnTQXgC4b94itlp3FCSlncndl1bnuGTEtiQ_DOjpTp1BrIn89GBekZAlVhO02j1aJjWitQvOMwsnjAEXlaDGVvyjErXakLBmY01fTVbAb-JJ3imjlz2mRIvA0JWxks8M-HCHOvRPa1UnxNNCfX5UQ7yg0toR86xWj7Optgc7niI5OoeBvOPUG0wYwThg" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-blue dark:ring-dark-card-blue" data-stitch-original-src="b591a3e6acd33f2b===../../images/avatar_collab_4.jpg">
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Note 3 -->
+        <article class="pressable relative overflow-hidden rounded-xl p-4 bg-light-card-yellow dark:bg-dark-card-yellow">
+          <svg class="absolute right-2 bottom-1 w-24 h-24 opacity-15 dark:opacity-10 pointer-events-none" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <circle cx="52" cy="42" r="18" stroke="#F4C042" stroke-width="3"></circle>
+            <path d="M44 62H60M46 70H58" stroke="#F4C042" stroke-width="3" stroke-linecap="round"></path>
+          </svg>
+          <div class="relative z-10">
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">📚 Read 10 mins a design artic..</h3>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-1 mb-3.5 truncate" data-design-text-token="body-sm">Learn one new layout idea..</p>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-accent-yellow text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">calendar_today</span>11 Jan 2027
+                </span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-accent-orange text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">school</span>Study
+                </span>
+              </div>
+              <div class="flex -space-x-1.5 shrink-0">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrANPN2GCOMjnUX7Um3oNx4RIOxrGTAgcYXs7z54U_Tpius0eUmQQDLzR4S-xN0e17Ie5eDJ8_lE-b1KcPAM_uT-DpBiFJKJSU49S2cXjzReoX-uenIW4PcySLdSPhx9vDPci9YGOal6SmKRahwDrDXpkxx5ssU9FhWIqYeMt8O91mg0n9Y0Rb_LIAIEakG23xGdjopOk3pW3lMQEYjecDAS2uTCluRwULHoPpUwS11C1-e1dkTLub0C" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-yellow dark:ring-dark-card-yellow" data-stitch-original-src="ec06703bdbeb5d13===../../images/avatar_collab_1.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAfsBniDlUan0CCd3e9CYg0Fwk9YTwpet8T1YG0TWc9T5JX3eHqCFZjamDFvNgT-yYUpSIt7Njrronwk0L8Qx2NfL3G1eHq7Cm_0CdWiGwNQknBWLpfDxzJLGs2L7-4qTYu1FGmlOFdpo-ZfW_KJM51uLz44-Kxv0XZU9OB_0UZsTSlq17di0HkMhVC6BsAUAEY9mG12CtjSBRMi-OmkK3CYTZ90MvkkvouqwdYGK2WgQc8PhUO6YlHbw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-yellow dark:ring-dark-card-yellow" data-stitch-original-src="0166edaf04445e31===../../images/avatar_collab_2.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBkHdT4bALzQzF4ryPxy07K2PkB2FMgznGhM6l8idHHP81y7BeBEjsEYdIiIfLAzCbbr-sIpplwf8dYI9dxy_LF2M4aEfAaHhiu_vOGybCnZS8rzckrTFwv4YF1nApRDljAYCm_CqUAaoof6yLtisdgrMmFkGiG1wS60eR0PS9W4hvn5B2UkafLRvxiR-EwGmefdzPNHiF_ohSt9YU4mQra827jQSjmvadr9_ICOIz7MWS9oXaTOfqIKw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-yellow dark:ring-dark-card-yellow" data-stitch-original-src="a4f88b922c2fdba7===../../images/avatar_collab_3.jpg">
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Note 4 -->
+        <article class="pressable relative overflow-hidden rounded-xl p-4 bg-light-card-pink dark:bg-dark-card-pink">
+          <svg class="absolute right-2 bottom-1 w-24 h-24 opacity-15 dark:opacity-10 pointer-events-none" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <rect x="30" y="20" width="24" height="58" rx="4" stroke="#F980BB" stroke-width="3"></rect>
+            <rect x="44" y="28" width="24" height="52" rx="4" transform="rotate(24 44 28)" stroke="#F980BB" stroke-width="3"></rect>
+          </svg>
+          <div class="relative z-10">
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">🎨 Update color palette..</h3>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-1 mb-3.5 truncate" data-design-text-token="body-sm">Test the new accent gradient..</p>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-accent-pink text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">calendar_today</span>10 Jan 2027
+                </span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-brand-purple text-on-primary font-label text-label-sm" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[13px]">palette</span>Design
+                </span>
+              </div>
+              <div class="flex -space-x-1.5 shrink-0">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrANPN2GCOMjnUX7Um3oNx4RIOxrGTAgcYXs7z54U_Tpius0eUmQQDLzR4S-xN0e17Ie5eDJ8_lE-b1KcPAM_uT-DpBiFJKJSU49S2cXjzReoX-uenIW4PcySLdSPhx9vDPci9YGOal6SmKRahwDrDXpkxx5ssU9FhWIqYeMt8O91mg0n9Y0Rb_LIAIEakG23xGdjopOk3pW3lMQEYjecDAS2uTCluRwULHoPpUwS11C1-e1dkTLub0C" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-pink dark:ring-dark-card-pink" data-stitch-original-src="ec06703bdbeb5d13===../../images/avatar_collab_1.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAfsBniDlUan0CCd3e9CYg0Fwk9YTwpet8T1YG0TWc9T5JX3eHqCFZjamDFvNgT-yYUpSIt7Njrronwk0L8Qx2NfL3G1eHq7Cm_0CdWiGwNQknBWLpfDxzJLGs2L7-4qTYu1FGmlOFdpo-ZfW_KJM51uLz44-Kxv0XZU9OB_0UZsTSlq17di0HkMhVC6BsAUAEY9mG12CtjSBRMi-OmkK3CYTZ90MvkkvouqwdYGK2WgQc8PhUO6YlHbw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-pink dark:ring-dark-card-pink" data-stitch-original-src="0166edaf04445e31===../../images/avatar_collab_2.jpg">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBkHdT4bALzQzF4ryPxy07K2PkB2FMgznGhM6l8idHHP81y7BeBEjsEYdIiIfLAzCbbr-sIpplwf8dYI9dxy_LF2M4aEfAaHhiu_vOGybCnZS8rzckrTFwv4YF1nApRDljAYCm_CqUAaoof6yLtisdgrMmFkGiG1wS60eR0PS9W4hvn5B2UkafLRvxiR-EwGmefdzPNHiF_ohSt9YU4mQra827jQSjmvadr9_ICOIz7MWS9oXaTOfqIKw" alt class="w-6 h-6 rounded-full object-cover ring-2 ring-light-card-pink dark:ring-dark-card-pink" data-stitch-original-src="a4f88b922c2fdba7===../../images/avatar_collab_3.jpg">
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Pinned -->
+    <section class="mb-6">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Pinned</h2>
+      <div class="grid grid-cols-2 gap-gutter-md">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable rounded-xl p-4 bg-light-surface-card dark:bg-dark-card-lavender border border-transparent dark:border-dark-border-subtle text-left">
+          <span class="w-9 h-9 rounded-sm bg-light-card-lavender dark:bg-dark-surface-raised flex items-center justify-center mb-3">
+            <span class="material-symbols-outlined text-[18px] text-brand-purple">push_pin</span>
+          </span>
+          <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Project Ideas</p>
+          <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5" data-design-text-token="body-sm">8 items</p>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable rounded-xl p-4 bg-light-surface-card dark:bg-dark-card-blue border border-transparent dark:border-dark-border-subtle text-left">
+          <span class="w-9 h-9 rounded-sm bg-light-card-yellow dark:bg-dark-surface-raised flex items-center justify-center mb-3">
+            <span class="material-symbols-outlined text-[18px] text-accent-orange">push_pin</span>
+          </span>
+          <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Exam Notes</p>
+          <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5" data-design-text-token="body-sm">12 items</p>
+        </button>
+      </div>
+    </section>
+
+    <!-- Notebooks -->
+    <section class="mb-6">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Notebooks</h2>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable min-h-[48px] px-2 -mr-2 font-label text-label-lg text-light-see-all dark:text-dark-see-all" data-design-text-token="label-lg">See All</button>
+      </div>
+      <div class="rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle divide-y divide-light-border-subtle dark:divide-dark-border-subtle">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between text-left">
+          <span class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-[20px] text-accent-pink" style="font-variation-settings: &#39;FILL&#39; 1;">menu_book</span>
+            <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Personal</span>
+          </span>
+          <span class="flex items-center gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums font-body text-body-sm">14 <span class="material-symbols-outlined text-[18px]">chevron_right</span></span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between text-left">
+          <span class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-[20px] text-accent-blue" style="font-variation-settings: &#39;FILL&#39; 1;">menu_book</span>
+            <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">College</span>
+          </span>
+          <span class="flex items-center gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums font-body text-body-sm">23 <span class="material-symbols-outlined text-[18px]">chevron_right</span></span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between text-left">
+          <span class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-[20px] text-brand-purple" style="font-variation-settings: &#39;FILL&#39; 1;">menu_book</span>
+            <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Work</span>
+          </span>
+          <span class="flex items-center gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums font-body text-body-sm">9 <span class="material-symbols-outlined text-[18px]">chevron_right</span></span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between text-left">
+          <span class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-[20px] text-accent-yellow" style="font-variation-settings: &#39;FILL&#39; 1;">menu_book</span>
+            <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Ideas</span>
+          </span>
+          <span class="flex items-center gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums font-body text-body-sm">6 <span class="material-symbols-outlined text-[18px]">chevron_right</span></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Recently Edited -->
+    <section class="mb-6">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Recently Edited</h2>
+      <div class="rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle divide-y divide-light-border-subtle dark:divide-dark-border-subtle">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between text-left">
+          <span class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted dark:text-dark-on-surface-muted">description</span>
+            <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Meeting summary</span>
+          </span>
+          <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Yesterday</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between text-left">
+          <span class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted dark:text-dark-on-surface-muted">description</span>
+            <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Reading list</span>
+          </span>
+          <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">2 days ago</span>
+        </button>
+      </div>
+    </section>
+
+    <p class="text-center font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">You&#39;re all caught up ✨</p>
+  </div>
+
+  <!-- Fixed FAB -->
+  <div class="fixed bottom-[96px] left-1/2 -translate-x-1/2 w-full max-w-[430px] px-page-margin pointer-events-none z-40 flex justify-end">
+    <button type="button" onclick="openFabSheet()" aria-label="Add note" class="pressable pointer-events-auto w-14 h-14 rounded-full bg-brand-fab text-on-primary shadow-[0_8px_20px_rgba(107,78,255,0.3)] flex items-center justify-center">
+      <span class="material-symbols-outlined text-[24px]">note_add</span>
+    </button>
+  </div>
+
+  <!-- Fixed Floating Bottom Navigation -->
+  <nav aria-label="Main navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-40px)] max-w-[390px] z-40">
+    <div class="h-16 px-2.5 rounded-full bg-light-nav-bg dark:bg-dark-nav-bg border border-transparent dark:border-dark-border-subtle shadow-[0_8px_24px_rgba(25,2,76,0.18)] flex items-center justify-between gap-1">
+      <a href="../create/Create.html" onclick="return navigateTo(event, &#39;../create/Create.html&#39;)" aria-label="Create" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">add</span>
+        </span>
+      </a>
+
+      <button type="button" aria-current="page" class="pressable h-12 pl-1 pr-3.5 rounded-full bg-light-surface text-light-on-surface flex items-center gap-2 transition-all duration-nav-pill ease-nav-pill shrink-0">
+        <span class="w-10 h-10 rounded-full grad-circle flex items-center justify-center text-on-primary">
+          <span class="material-symbols-outlined text-[20px]">description</span>
+        </span>
+        <span class="font-label text-label-md font-semibold text-light-on-surface" data-design-text-token="label-md">Notes</span>
+      </button>
+
+      <a href="../goals/Goals.html" onclick="return navigateTo(event, &#39;../goals/Goals.html&#39;)" aria-label="Goals" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">menu_book</span>
+        </span>
+      </a>
+
+      <a href="../tasks/Tasks.html" onclick="return navigateTo(event, &#39;../tasks/Tasks.html&#39;)" aria-label="Tasks" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">assignment</span>
+        </span>
+      </a>
+
+      <a href="../calendar/Calendar.html" onclick="return navigateTo(event, &#39;../calendar/Calendar.html&#39;)" aria-label="Calendar" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">calendar_today</span>
+        </span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- Add Note Bottom Sheet -->
+  <div id="fab-sheet" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="fab-sheet-title">
+    <div onclick="closeSheets()" class="sheet-scrim fixed inset-0 bg-black/40 opacity-0"></div>
+    <div class="sheet-panel fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] rounded-t-2xl bg-light-surface dark:bg-dark-surface-raised p-6 pb-8 translate-y-full">
+      <div class="w-10 h-1 rounded-full bg-light-border-subtle dark:bg-dark-border-subtle mx-auto mb-5"></div>
+      <h2 id="fab-sheet-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface mb-4" data-design-text-token="title-lg">Add New Note</h2>
+      <div class="flex flex-col gap-3">
+        <input id="new-note-title" type="text" placeholder="Note title..." class="w-full min-h-[48px] px-4 rounded-xl border border-light-border-subtle dark:border-dark-border-subtle bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:ring-primary">
+        <input id="new-note-body" type="text" placeholder="Quick summary..." class="w-full min-h-[48px] px-4 rounded-xl border border-light-border-subtle dark:border-dark-border-subtle bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface dark:text-dark-on-surface font-body text-body-md focus:ring-primary">
+        <button type="button" onclick="addNote()" class="pressable w-full min-h-[48px] rounded-full bg-primary text-on-primary font-label text-label-lg mt-1" data-design-text-token="label-lg">Save Note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theme Bottom Sheet -->
+  <div id="theme-sheet" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="theme-sheet-title">
+    <div onclick="closeSheets()" class="sheet-scrim fixed inset-0 bg-black/40 opacity-0"></div>
+    <div class="sheet-panel fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] rounded-t-2xl bg-light-surface dark:bg-dark-surface-raised p-6 pb-8 translate-y-full">
+      <div class="w-10 h-1 rounded-full bg-light-border-subtle dark:bg-dark-border-subtle mx-auto mb-5"></div>
+      <div class="flex items-center gap-3 mb-5">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBCkbuhDzhP_k109orbjwgvVCOL77WkvBT_mfSOTZX__kGz5FOFcBuzLXwZ-5FGf8bM_tR-goi4AVkcn5ev-h9G4s8zfn1miZ9ZnN4ZsCTzQJ0D_AFvtl28E6ZwuEiWE96zO08HNjTz8OCZ6xbWtUcBPQBiExw0jCoej_jMHpIMZz2ZOM0kZYDB2ENuMCih-Vgt4TBldOTQxeEB4bE_ufPXX9oOdOj1gmukd0FJBxi9qbGLTDT9" alt="J.Snow" class="w-12 h-12 rounded-full object-cover" data-stitch-original-src="d443b803c716e0a7===../../images/avatar_jsnow.jpg">
+        <div>
+          <h2 id="theme-sheet-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">J.Snow</h2>
+          <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Appearance</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-between p-4 rounded-xl bg-light-surface-card dark:bg-dark-surface-card min-h-[56px]">
+        <div class="flex items-center gap-3">
+          <span class="material-symbols-outlined text-[22px] text-primary dark:text-brand-purple">dark_mode</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Dark mode</span>
+        </div>
+        <button type="button" id="dark-mode-toggle" role="switch" aria-checked="false" aria-label="Toggle dark mode" onclick="toggleTheme()" class="pressable relative w-14 h-8 rounded-full bg-light-border-subtle dark:bg-primary transition-colors p-1">
+          <span id="dark-mode-knob" class="block w-6 h-6 rounded-full bg-light-surface shadow transition-transform"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-light-nav-bg dark:bg-dark-surface-raised text-on-primary font-label text-label-md shadow-lg opacity-0 pointer-events-none transition-opacity duration-200" role="status" aria-live="polite">
+    Coming soon
+  </div>
+
+  <script>
+    function syncThemeUI() {
+      var isDark = document.documentElement.classList.contains('dark');
+      var toggle = document.getElementById('dark-mode-toggle');
+      var knob = document.getElementById('dark-mode-knob');
+      if (toggle && knob) {
+        toggle.setAttribute('aria-checked', String(isDark));
+        knob.style.transform = isDark ? 'translateX(24px)' : 'translateX(0px)';
+      }
+    }
+    function toggleTheme() {
+      var isDark = !document.documentElement.classList.contains('dark');
+      document.documentElement.classList.toggle('dark', isDark);
+      try { localStorage.setItem('evernote_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+      syncThemeUI();
+    }
+    function navigateTo(e, url) {
+      if (e) e.preventDefault();
+      var isDark = document.documentElement.classList.contains('dark');
+      var sep = url.indexOf('?') === -1 ? '?' : '&';
+      window.location.href = url + sep + 'theme=' + (isDark ? 'dark' : 'light');
+      return false;
+    }
+    function openSheet(id) {
+      var sheet = document.getElementById(id);
+      if (!sheet) return;
+      sheet.classList.remove('hidden');
+      var scrim = sheet.querySelector('.sheet-scrim');
+      var panel = sheet.querySelector('.sheet-panel');
+      requestAnimationFrame(function() {
+        scrim.classList.remove('opacity-0');
+        panel.classList.remove('translate-y-full');
+      });
+    }
+    function closeSheets() {
+      document.querySelectorAll('[role="dialog"]').forEach(function(sheet) {
+        if (sheet.classList.contains('hidden')) return;
+        var scrim = sheet.querySelector('.sheet-scrim');
+        var panel = sheet.querySelector('.sheet-panel');
+        scrim.classList.add('opacity-0');
+        panel.classList.add('translate-y-full');
+        setTimeout(function() { sheet.classList.add('hidden'); }, 240);
+      });
+    }
+    function openFabSheet() { openSheet('fab-sheet'); }
+    function openThemeSheet() { syncThemeUI(); openSheet('theme-sheet'); }
+    function addNote() {
+      var titleEl = document.getElementById('new-note-title');
+      var bodyEl = document.getElementById('new-note-body');
+      var title = (titleEl.value || '').trim();
+      if (!title) { showToast('Enter a note title'); return; }
+      var body = (bodyEl.value || '').trim() || 'Added just now..';
+      var list = document.getElementById('notes-list');
+      var card = document.createElement('article');
+      card.className = 'pressable relative overflow-hidden rounded-xl p-4 bg-light-card-lavender dark:bg-dark-card-lavender';
+      card.innerHTML = '<h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">' + title.replace(/</g,'&lt;') + '</h3><p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-1 mb-3.5 truncate">' + body.replace(/</g,'&lt;') + '</p><div class="flex items-center gap-2"><span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-brand-purple text-on-primary font-label text-label-sm">11 Jan 2027</span><span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-accent-pink text-on-primary font-label text-label-sm">New</span></div>';
+      list.prepend(card);
+      var countEl = document.getElementById('notes-count');
+      countEl.textContent = list.children.length + ' Notes';
+      titleEl.value = '';
+      bodyEl.value = '';
+      closeSheets();
+    }
+    var toastTimer;
+    function showToast(msg) {
+      var el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { el.classList.add('opacity-0'); }, 1800);
+    }
+    window.addEventListener('DOMContentLoaded', syncThemeUI);
+  </script>
+
+
+</body></html>

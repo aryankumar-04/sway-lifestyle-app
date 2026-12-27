@@ -1,0 +1,42 @@
+# Baseline Profile rules for Sway (startup, navigation, lists, sheets, data layer)
+# Package: com.example
+
+# App startup & MainActivity
+HSPLcom/example/MainActivity;-><init>()V
+HSPLcom/example/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/example/MainActivity;->requestHighRefreshRateIfStuckAt60Hz()V
+
+# Root Compose app shell & navigation
+HSPLcom/example/ui/SwayAppKt;->SwayApp**(**)**
+HSPLcom/example/ui/components/SwayBottomNavKt;->SwayFloatingBottomNav**(**)**
+PLcom/example/ui/components/SwayTab;-><clinit>()V
+
+# Theme & motion helpers
+HSPLcom/example/ui/theme/ThemeKt;->SwayTheme**(**)**
+HSPLcom/example/ui/theme/SwayMotion;->**(**)**
+PLcom/example/ui/theme/TypeKt;-><clinit>()V
+
+# ViewModel & off-main-thread pipeline
+HSPLcom/example/ui/SwayViewModel;-><init>(Landroid/app/Application;)V
+HSPLcom/example/ui/SwayViewModel;->**(**)**
+HSPLcom/example/data/SwayDatabase**->**(**)**
+HSPLcom/example/data/SwayPreferences**->**(**)**
+HSPLcom/example/data/SwayRepository**->**(**)**
+HSPLcom/example/data/SwayStats**->**(**)**
+HSPLcom/example/data/DateUtils**->**(**)**
+
+# Core tab screens & lists
+HSPLcom/example/ui/screens/CreateScreenKt;->**(**)**
+HSPLcom/example/ui/screens/NotesScreenKt;->**(**)**
+HSPLcom/example/ui/screens/GoalsScreenKt;->**(**)**
+HSPLcom/example/ui/screens/TasksScreenKt;->**(**)**
+HSPLcom/example/ui/screens/CalendarScreenKt;->**(**)**
+
+# Shared GPU components
+HSPLcom/example/ui/components/SwayComponentsKt;->**(**)**
+
+# Sheets, overlays, search, and editors
+PLcom/example/ui/screens/OnboardingScreenKt;->**(**)**
+PLcom/example/ui/screens/SearchAndListsKt;->**(**)**
+PLcom/example/ui/screens/SwaySheetsKt;->**(**)**
+PLcom/example/ui/screens/SwayEditorsKt;->**(**)**

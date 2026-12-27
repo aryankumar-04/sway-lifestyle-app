@@ -1,0 +1,489 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Create — My Evernote</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="9470af13f1891f4f===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#6B4EFF',
+        'on-primary': '#FFFFFF',
+        'brand-purple': '#BEA1FF',
+        'brand-fab': '#C39FFF',
+        'accent-yellow': '#F4C042',
+        'accent-blue': '#44A5E6',
+        'accent-pink': '#F980BB',
+        'accent-orange': '#F28B50',
+        'grad-purple': '#B99CFA',
+        'grad-pink': '#F980BB',
+        'grad-yellow': '#F2C852',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#1A1408',
+        'light-on-surface-muted': '#55535A',
+        'light-surface-card': '#F6F5F8',
+        'light-surface-raised': '#FFFFFF',
+        'light-card-lavender': '#F5F0FF',
+        'light-card-blue': '#EBF7FF',
+        'light-card-pink': '#FFF3F9',
+        'light-card-yellow': '#FFF8E6',
+        'light-nav-bg': '#19024C',
+        'light-nav-circle': '#3B2566',
+        'light-border-subtle': '#E8E6EE',
+        'light-see-all': '#6B4EFF',
+        'dark-surface': '#0F0A1F',
+        'dark-on-surface': '#F5F3FF',
+        'dark-on-surface-muted': '#A9A3C2',
+        'dark-surface-card': '#1B1433',
+        'dark-surface-raised': '#241B42',
+        'dark-card-lavender': '#231B3E',
+        'dark-card-blue': '#16203B',
+        'dark-card-pink': '#2B1733',
+        'dark-card-yellow': '#2B221C',
+        'dark-nav-bg': '#241556',
+        'dark-nav-circle': '#35236E',
+        'dark-border-subtle': '#2F264A',
+        'dark-see-all': '#BEA1FF',
+      },
+      borderRadius: {
+        'xs': '6px',
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '20px',
+        'bottom-safe': '140px',
+      },
+      fontFamily: {
+        'stat': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'stat-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['19px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'nav-pill': '300ms',
+        'sheet-enter': '320ms',
+        'chart-fill': '600ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'nav-pill': '0ms',
+        'sheet-enter': '0ms',
+        'chart-fill': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'nav-pill': 'cubic-bezier(0.0, 0.0, 0.2, 1.0)',
+        'sheet-enter': 'cubic-bezier(0.22, 1.15, 0.36, 1)',
+        'chart-fill': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .striped-progress {
+      background:
+        repeating-linear-gradient(-45deg, rgba(255,255,255,0.28) 0px, rgba(255,255,255,0.28) 4px, transparent 4px, transparent 8px),
+        linear-gradient(90deg, #B99CFA 0%, #F980BB 55%, #F2C852 100%);
+    }
+    .grad-circle {
+      background: linear-gradient(135deg, #B99CFA 0%, #F980BB 55%, #F2C852 100%);
+    }
+    .pressable {
+      transition: transform 120ms ease-out;
+    }
+    .pressable:active {
+      transform: scale(0.96);
+    }
+    .sheet-panel {
+      transition: transform 320ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 220ms ease-out;
+    }
+    .sheet-scrim {
+      transition: opacity 220ms ease-out;
+    }
+  </style>
+  <script>
+    (function() {
+      var isDark = false;
+      try {
+        var params = new URLSearchParams(window.location.search);
+        if (params.get('theme') === 'dark') isDark = true;
+        else if (params.get('theme') === 'light') isDark = false;
+        else if (localStorage.getItem('evernote_theme') === 'dark') isDark = true;
+      } catch (e) {}
+      if (isDark) document.documentElement.classList.add('dark');
+    })();
+  </script>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-brand-purple/30">
+
+  <div class="w-full max-w-[430px] mx-auto min-h-screen relative flex flex-col px-page-margin pt-4 pb-bottom-safe">
+    <!-- Top Bar -->
+    <header class="flex items-center justify-between gap-3 mb-5">
+      <button type="button" onclick="openThemeSheet()" aria-label="Open profile and theme settings" class="pressable flex items-center gap-3 min-h-[48px] rounded-full pr-2 text-left">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBCkbuhDzhP_k109orbjwgvVCOL77WkvBT_mfSOTZX__kGz5FOFcBuzLXwZ-5FGf8bM_tR-goi4AVkcn5ev-h9G4s8zfn1miZ9ZnN4ZsCTzQJ0D_AFvtl28E6ZwuEiWE96zO08HNjTz8OCZ6xbWtUcBPQBiExw0jCoej_jMHpIMZz2ZOM0kZYDB2ENuMCih-Vgt4TBldOTQxeEB4bE_ufPXX9oOdOj1gmukd0FJBxi9qbGLTDT9" alt="J.Snow avatar" class="w-11 h-11 rounded-full object-cover border border-light-border-subtle dark:border-dark-border-subtle" data-stitch-original-src="d443b803c716e0a7===../../images/avatar_jsnow.jpg">
+        <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Hi, J.Snow 👋</span>
+      </button>
+      <div class="flex items-center gap-2.5">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" aria-label="Search" class="pressable w-[52px] h-[52px] rounded-full border border-light-border-subtle dark:border-dark-border-subtle bg-light-surface dark:bg-dark-surface-card flex items-center justify-center text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]">search</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" aria-label="Notifications" class="pressable w-[52px] h-[52px] rounded-full border border-light-border-subtle dark:border-dark-border-subtle bg-light-surface dark:bg-dark-surface-card flex items-center justify-center text-light-on-surface dark:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[22px]">notifications</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Page Title -->
+    <section class="mb-5">
+      <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">My Evernote</h1>
+      <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5" data-design-text-token="body-sm">Today January 11, 2027</p>
+    </section>
+
+    <!-- Hero Action Grid -->
+    <section class="grid grid-cols-2 gap-gutter-md mb-4">
+      <a href="../notes/Notes.html" onclick="return navigateTo(event, &#39;../notes/Notes.html&#39;)" class="pressable relative overflow-hidden rounded-xl p-4 min-h-[156px] bg-brand-purple flex flex-col justify-between text-on-primary">
+        <div class="w-9 h-9 rounded-full bg-white/25 flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px] text-on-primary">add</span>
+        </div>
+        <svg class="absolute -bottom-2 -right-2 w-24 h-24 opacity-20 pointer-events-none" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <path d="M20 40L50 25L80 40L50 55L20 40Z" stroke="white" stroke-width="3"></path>
+          <path d="M20 58L50 43L80 58L50 73L20 58Z" stroke="white" stroke-width="3"></path>
+          <path d="M20 76L50 61L80 76L50 91L20 76Z" stroke="white" stroke-width="3"></path>
+        </svg>
+        <div class="relative z-10 mt-6">
+          <p class="font-body text-body-md text-on-primary/90" data-design-text-token="body-md">Create</p>
+          <p class="font-headline text-headline-md text-on-primary" data-design-text-token="headline-md">New Note</p>
+        </div>
+      </a>
+
+      <a href="../tasks/Tasks.html" onclick="return navigateTo(event, &#39;../tasks/Tasks.html&#39;)" class="pressable relative overflow-hidden rounded-xl p-4 min-h-[156px] bg-accent-yellow flex flex-col justify-between text-on-primary">
+        <div class="w-9 h-9 rounded-full bg-white/25 flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px] text-on-primary">add</span>
+        </div>
+        <svg class="absolute -bottom-2 -right-2 w-24 h-24 opacity-20 pointer-events-none" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <path d="M50 18L76 32V62L50 76L24 62V32L50 18Z" fill="white" fill-opacity="0.35"></path>
+          <path d="M50 18L76 32L50 46L24 32L50 18Z" fill="white" fill-opacity="0.6"></path>
+          <path d="M72 52L90 61V82L72 91L54 82V61L72 52Z" fill="white" fill-opacity="0.4"></path>
+        </svg>
+        <div class="relative z-10 mt-6">
+          <p class="font-body text-body-md text-on-primary/90" data-design-text-token="body-md">Create</p>
+          <p class="font-headline text-headline-md text-on-primary" data-design-text-token="headline-md">New Task</p>
+        </div>
+      </a>
+    </section>
+
+    <!-- Profile Setup Banner -->
+    <section class="rounded-xl p-4 bg-light-surface-card dark:bg-dark-surface-card flex items-center justify-between gap-4 mb-6">
+      <div>
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Complete Your</h2>
+        <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Profile Setup</p>
+      </div>
+      <div class="flex flex-col items-end gap-1.5 min-w-[126px]">
+        <div class="w-full h-3 rounded-full bg-light-surface dark:bg-dark-surface-raised overflow-hidden">
+          <div class="progress-fill h-full rounded-full striped-progress transition-all duration-chart-fill ease-chart-fill" data-target="80%" style="width: 0%;"></div>
+        </div>
+        <span class="font-label text-label-sm tabular-nums text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-sm">80% Done</span>
+      </div>
+    </section>
+
+    <!-- Actions Row -->
+    <section class="mb-5">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Actions</h2>
+      <div class="flex items-stretch gap-3 overflow-x-auto no-scrollbar -mx-page-margin px-page-margin pb-1">
+        <a href="../notes/Notes.html" onclick="return navigateTo(event, &#39;../notes/Notes.html&#39;)" class="pressable shrink-0 w-[96px] min-h-[92px] rounded-md bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle p-3.5 flex flex-col justify-between">
+          <span class="material-symbols-outlined text-[24px] text-accent-pink" style="font-variation-settings: &#39;FILL&#39; 1;">note_add</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface mt-2" data-design-text-token="label-lg">Notebook</span>
+        </a>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable shrink-0 w-[96px] min-h-[92px] rounded-md bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle p-3.5 flex flex-col justify-between text-left">
+          <span class="material-symbols-outlined text-[24px] text-brand-purple" style="font-variation-settings: &#39;FILL&#39; 1;">photo_camera</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface mt-2" data-design-text-token="label-lg">Camera</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable shrink-0 w-[96px] min-h-[92px] rounded-md bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle p-3.5 flex flex-col justify-between text-left">
+          <span class="material-symbols-outlined text-[24px] text-accent-blue" style="font-variation-settings: &#39;FILL&#39; 1;">mic</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface mt-2" data-design-text-token="label-lg">Audio</span>
+        </button>
+        <a href="../calendar/Calendar.html" onclick="return navigateTo(event, &#39;../calendar/Calendar.html&#39;)" class="pressable shrink-0 w-[96px] min-h-[92px] rounded-md bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle p-3.5 flex flex-col justify-between">
+          <span class="material-symbols-outlined text-[24px] text-accent-yellow" style="font-variation-settings: &#39;FILL&#39; 1;">event</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface mt-2" data-design-text-token="label-lg">Event</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Scratch Pad / Quick Idea -->
+    <section class="rounded-xl p-4 bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle mb-6">
+      <div class="flex items-center gap-2.5 pb-3 border-b border-light-border-subtle dark:border-dark-border-subtle">
+        <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted dark:text-dark-on-surface-muted">description</span>
+        <input type="text" placeholder="Write a quick idea.." aria-label="Write a quick idea" class="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-muted dark:placeholder:text-dark-on-surface-muted focus:ring-0">
+      </div>
+      <div class="h-6 border-b border-light-border-subtle dark:border-dark-border-subtle"></div>
+      <div class="flex items-center justify-end pt-2.5">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" aria-label="Edit quick idea" class="pressable w-12 h-12 -mr-2 -mb-2 rounded-full flex items-center justify-center text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          <span class="w-8 h-8 rounded-full border border-light-border-subtle dark:border-dark-border-subtle bg-light-surface dark:bg-dark-surface-raised flex items-center justify-center">
+            <span class="material-symbols-outlined text-[16px]">edit_note</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Recent Activity -->
+    <section class="mb-6">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Recent Activity</h2>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable min-h-[48px] px-2 -mr-2 font-label text-label-lg text-light-see-all dark:text-dark-see-all" data-design-text-token="label-lg">See All</button>
+      </div>
+      <div class="rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-transparent dark:border-dark-border-subtle divide-y divide-light-border-subtle dark:divide-dark-border-subtle">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full p-4 flex items-center gap-3.5 text-left min-h-[64px]">
+          <div class="w-10 h-10 rounded-full bg-light-card-pink dark:bg-dark-card-pink flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px] text-accent-pink">description</span>
+          </div>
+          <div class="min-w-0">
+            <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="label-lg">Sketch One UIScreen</p>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Edited 2h ago</p>
+          </div>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full p-4 flex items-center gap-3.5 text-left min-h-[64px]">
+          <div class="w-10 h-10 rounded-full bg-light-card-blue dark:bg-dark-card-blue flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px] text-accent-blue">chat_bubble</span>
+          </div>
+          <div class="min-w-0">
+            <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="label-lg">Client Feedback Review</p>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Added 5h ago</p>
+          </div>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable w-full p-4 flex items-center gap-3.5 text-left min-h-[64px]">
+          <div class="w-10 h-10 rounded-full bg-light-card-lavender dark:bg-dark-card-lavender flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px] text-primary dark:text-brand-purple">assignment_turned_in</span>
+          </div>
+          <div class="min-w-0">
+            <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="label-lg">Design System Audit</p>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Updated yesterday</p>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- Templates -->
+    <section class="mb-5">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Templates</h2>
+      <div class="grid grid-cols-2 gap-gutter-md">
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable min-h-[56px] rounded-md px-4 py-3 bg-light-card-lavender dark:bg-dark-card-lavender flex items-center gap-2.5 text-left">
+          <span class="material-symbols-outlined text-[20px] text-primary dark:text-brand-purple">edit_note</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Meeting Notes</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable min-h-[56px] rounded-md px-4 py-3 bg-light-card-yellow dark:bg-dark-card-yellow flex items-center gap-2.5 text-left">
+          <span class="material-symbols-outlined text-[20px] text-accent-yellow">menu_book</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Study Plan</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable min-h-[56px] rounded-md px-4 py-3 bg-light-card-blue dark:bg-dark-card-blue flex items-center gap-2.5 text-left">
+          <span class="material-symbols-outlined text-[20px] text-accent-blue">calendar_month</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Daily Journal</span>
+        </button>
+        <button type="button" onclick="showToast(&#39;Coming soon&#39;)" class="pressable min-h-[56px] rounded-md px-4 py-3 bg-light-card-pink dark:bg-dark-card-pink flex items-center gap-2.5 text-left">
+          <span class="material-symbols-outlined text-[20px] text-accent-pink">checklist</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">To-Do List</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Daily Tip -->
+    <section class="rounded-xl p-4 bg-light-card-lavender dark:bg-dark-card-lavender">
+      <p class="font-title text-title-md text-light-see-all dark:text-dark-see-all mb-1" data-design-text-token="title-md">💡 Daily Tip</p>
+      <p class="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-md">Small steps every day build big results.</p>
+    </section>
+  </div>
+
+  <!-- Fixed Floating Bottom Navigation -->
+  <nav aria-label="Main navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-40px)] max-w-[390px] z-40">
+    <div class="h-16 px-2.5 rounded-full bg-light-nav-bg dark:bg-dark-nav-bg border border-transparent dark:border-dark-border-subtle shadow-[0_8px_24px_rgba(25,2,76,0.18)] flex items-center justify-between gap-1">
+      <button type="button" onclick="openCreateSheet()" aria-label="Create actions" class="pressable h-12 pl-1 pr-3.5 rounded-full bg-light-surface text-light-on-surface flex items-center gap-2 transition-all duration-nav-pill ease-nav-pill shrink-0">
+        <span class="w-10 h-10 rounded-full grad-circle flex items-center justify-center text-on-primary">
+          <span class="material-symbols-outlined text-[22px]">add</span>
+        </span>
+        <span class="font-label text-label-md font-semibold text-light-on-surface" data-design-text-token="label-md">Create</span>
+      </button>
+
+      <a href="../notes/Notes.html" onclick="return navigateTo(event, &#39;../notes/Notes.html&#39;)" aria-label="Notes" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">description</span>
+        </span>
+      </a>
+
+      <a href="../goals/Goals.html" onclick="return navigateTo(event, &#39;../goals/Goals.html&#39;)" aria-label="Goals" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">menu_book</span>
+        </span>
+      </a>
+
+      <a href="../tasks/Tasks.html" onclick="return navigateTo(event, &#39;../tasks/Tasks.html&#39;)" aria-label="Tasks" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">assignment</span>
+        </span>
+      </a>
+
+      <a href="../calendar/Calendar.html" onclick="return navigateTo(event, &#39;../calendar/Calendar.html&#39;)" aria-label="Calendar" class="pressable w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+        <span class="w-11 h-11 rounded-full bg-light-nav-circle dark:bg-dark-nav-circle text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">calendar_today</span>
+        </span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- Create Bottom Sheet -->
+  <div id="create-sheet" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="create-sheet-title">
+    <div onclick="closeSheets()" class="sheet-scrim fixed inset-0 bg-black/40 opacity-0"></div>
+    <div class="sheet-panel fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] rounded-t-2xl bg-light-surface dark:bg-dark-surface-raised p-6 pb-8 translate-y-full">
+      <div class="w-10 h-1 rounded-full bg-light-border-subtle dark:bg-dark-border-subtle mx-auto mb-5"></div>
+      <h2 id="create-sheet-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface mb-4" data-design-text-token="title-lg">Quick Create</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <a href="../notes/Notes.html" onclick="return navigateTo(event, &#39;../notes/Notes.html&#39;)" class="pressable min-h-[56px] p-4 rounded-xl bg-light-card-lavender dark:bg-dark-card-lavender flex items-center gap-3">
+          <span class="material-symbols-outlined text-[22px] text-primary dark:text-brand-purple">description</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">New Note</span>
+        </a>
+        <a href="../tasks/Tasks.html" onclick="return navigateTo(event, &#39;../tasks/Tasks.html&#39;)" class="pressable min-h-[56px] p-4 rounded-xl bg-light-card-yellow dark:bg-dark-card-yellow flex items-center gap-3">
+          <span class="material-symbols-outlined text-[22px] text-accent-yellow">assignment</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">New Task</span>
+        </a>
+        <a href="../calendar/Calendar.html" onclick="return navigateTo(event, &#39;../calendar/Calendar.html&#39;)" class="pressable min-h-[56px] p-4 rounded-xl bg-light-card-pink dark:bg-dark-card-pink flex items-center gap-3">
+          <span class="material-symbols-outlined text-[22px] text-accent-pink">event</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">New Event</span>
+        </a>
+        <button type="button" onclick="closeSheets(); showToast(&#39;Coming soon&#39;);" class="pressable min-h-[56px] p-4 rounded-xl bg-light-card-blue dark:bg-dark-card-blue flex items-center gap-3 text-left">
+          <span class="material-symbols-outlined text-[22px] text-accent-blue">mic</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Audio</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theme Bottom Sheet -->
+  <div id="theme-sheet" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="theme-sheet-title">
+    <div onclick="closeSheets()" class="sheet-scrim fixed inset-0 bg-black/40 opacity-0"></div>
+    <div class="sheet-panel fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] rounded-t-2xl bg-light-surface dark:bg-dark-surface-raised p-6 pb-8 translate-y-full">
+      <div class="w-10 h-1 rounded-full bg-light-border-subtle dark:bg-dark-border-subtle mx-auto mb-5"></div>
+      <div class="flex items-center gap-3 mb-5">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBCkbuhDzhP_k109orbjwgvVCOL77WkvBT_mfSOTZX__kGz5FOFcBuzLXwZ-5FGf8bM_tR-goi4AVkcn5ev-h9G4s8zfn1miZ9ZnN4ZsCTzQJ0D_AFvtl28E6ZwuEiWE96zO08HNjTz8OCZ6xbWtUcBPQBiExw0jCoej_jMHpIMZz2ZOM0kZYDB2ENuMCih-Vgt4TBldOTQxeEB4bE_ufPXX9oOdOj1gmukd0FJBxi9qbGLTDT9" alt="J.Snow" class="w-12 h-12 rounded-full object-cover" data-stitch-original-src="d443b803c716e0a7===../../images/avatar_jsnow.jpg">
+        <div>
+          <h2 id="theme-sheet-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">J.Snow</h2>
+          <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Appearance</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-between p-4 rounded-xl bg-light-surface-card dark:bg-dark-surface-card min-h-[56px]">
+        <div class="flex items-center gap-3">
+          <span class="material-symbols-outlined text-[22px] text-primary dark:text-brand-purple">dark_mode</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Dark mode</span>
+        </div>
+        <button type="button" id="dark-mode-toggle" role="switch" aria-checked="false" aria-label="Toggle dark mode" onclick="toggleTheme()" class="pressable relative w-14 h-8 rounded-full bg-light-border-subtle dark:bg-primary transition-colors p-1">
+          <span id="dark-mode-knob" class="block w-6 h-6 rounded-full bg-light-surface shadow transition-transform"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-light-nav-bg dark:bg-dark-surface-raised text-on-primary font-label text-label-md shadow-lg opacity-0 pointer-events-none transition-opacity duration-200" role="status" aria-live="polite">
+    Coming soon
+  </div>
+
+  <script>
+    function syncThemeUI() {
+      var isDark = document.documentElement.classList.contains('dark');
+      var toggle = document.getElementById('dark-mode-toggle');
+      var knob = document.getElementById('dark-mode-knob');
+      if (toggle && knob) {
+        toggle.setAttribute('aria-checked', String(isDark));
+        knob.style.transform = isDark ? 'translateX(24px)' : 'translateX(0px)';
+      }
+    }
+    function toggleTheme() {
+      var isDark = !document.documentElement.classList.contains('dark');
+      document.documentElement.classList.toggle('dark', isDark);
+      try { localStorage.setItem('evernote_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+      syncThemeUI();
+    }
+    function navigateTo(e, url) {
+      if (e) e.preventDefault();
+      var isDark = document.documentElement.classList.contains('dark');
+      var sep = url.indexOf('?') === -1 ? '?' : '&';
+      window.location.href = url + sep + 'theme=' + (isDark ? 'dark' : 'light');
+      return false;
+    }
+    function openSheet(id) {
+      var sheet = document.getElementById(id);
+      if (!sheet) return;
+      sheet.classList.remove('hidden');
+      var scrim = sheet.querySelector('.sheet-scrim');
+      var panel = sheet.querySelector('.sheet-panel');
+      requestAnimationFrame(function() {
+        scrim.classList.remove('opacity-0');
+        panel.classList.remove('translate-y-full');
+      });
+    }
+    function closeSheets() {
+      document.querySelectorAll('[role="dialog"]').forEach(function(sheet) {
+        if (sheet.classList.contains('hidden')) return;
+        var scrim = sheet.querySelector('.sheet-scrim');
+        var panel = sheet.querySelector('.sheet-panel');
+        scrim.classList.add('opacity-0');
+        panel.classList.add('translate-y-full');
+        setTimeout(function() { sheet.classList.add('hidden'); }, 240);
+      });
+    }
+    function openCreateSheet() { openSheet('create-sheet'); }
+    function openThemeSheet() { syncThemeUI(); openSheet('theme-sheet'); }
+    var toastTimer;
+    function showToast(msg) {
+      var el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { el.classList.add('opacity-0'); }, 1800);
+    }
+    window.addEventListener('DOMContentLoaded', function() {
+      syncThemeUI();
+      requestAnimationFrame(function() {
+        document.querySelectorAll('.progress-fill').forEach(function(bar) {
+          bar.style.width = bar.getAttribute('data-target') || '0%';
+        });
+      });
+    });
+  </script>
+
+
+</body></html>

@@ -1,0 +1,656 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.DateUtils
+import com.example.data.EventEntity
+import com.example.data.TaskEntity
+import com.example.ui.CalendarUiState
+import com.example.ui.DisplayCalendarDay
+import com.example.ui.DisplayTimelineItem
+import com.example.ui.components.SwayEmptyCard
+import com.example.ui.components.SwaySectionHeader
+import com.example.ui.components.SwayTopHeader
+import com.example.ui.components.swayBreakStripes
+import com.example.ui.components.swayPressScale
+import com.example.ui.theme.SwayTextStyles
+import com.example.ui.theme.SwayTheme
+import com.example.ui.theme.SwayTint
+import java.util.TimeZone
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CalendarScreen(
+    uiState: CalendarUiState,
+    listState: LazyListState,
+    onProfileClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    onSelectDay: (Long) -> Unit,
+    onEventClick: (EventEntity) -> Unit,
+    onTaskClick: (TaskEntity) -> Unit,
+    onAddEvent: () -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SwayTheme.colors
+    val selectedDay = uiState.selectedDayMillis
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    if (showDatePicker) {
+        val tzOffset = TimeZone.getDefault().getOffset(selectedDay)
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDay + tzOffset)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val utcMillis = pickerState.selectedDateMillis
+                        if (utcMillis != null) {
+                            val localOffset = TimeZone.getDefault().getOffset(utcMillis)
+                            onSelectDay(DateUtils.startOfDayMillis(utcMillis - localOffset))
+                        }
+                        showDatePicker = false
+                    },
+                ) { Text("Select") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = contentPadding.calculateTopPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 140.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            // Top bar
+            item(key = "cal_header", contentType = "header") {
+                SwayTopHeader(
+                    onProfileClick = onProfileClick,
+                    firstActionIcon = Icons.Rounded.CalendarToday,
+                    firstActionDescription = stringResource(R.string.cd_pick_date),
+                    onFirstActionClick = { showDatePicker = true },
+                    firstActionTag = "calendar_date_picker_button",
+                    secondActionIcon = Icons.Rounded.MoreHoriz,
+                    secondActionDescription = stringResource(R.string.cd_more_options),
+                    onSecondActionClick = onMoreClick,
+                    secondActionTag = "calendar_more_button",
+                )
+            }
+
+            // Title & selected date
+            item(key = "cal_title", contentType = "title") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.my_calendar),
+                        style = SwayTextStyles.headlineLg,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = uiState.selectedDateLabel,
+                        style = SwayTextStyles.bodySm,
+                        color = colors.onSurfaceMuted,
+                    )
+                }
+            }
+
+            // Horizontal date strip
+            item(key = "cal_date_strip", contentType = "date_strip") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(
+                        items = uiState.dateStripDays,
+                        key = { "day_${it.dayMillis}" },
+                        contentType = { "date_pill" },
+                    ) { day ->
+                        val isSelected = day.dayMillis == selectedDay
+                        DateStripPill(
+                            day = day,
+                            selected = isSelected,
+                            onClick = { onSelectDay(day.dayMillis) },
+                        )
+                    }
+                }
+            }
+
+            // Timeline items
+            if (uiState.timelineItems.isEmpty()) {
+                item(key = "cal_empty", contentType = "empty_card") {
+                    SwayEmptyCard(
+                        icon = Icons.Rounded.EventAvailable,
+                        title = "No events yet",
+                        subtitle = "Your day is open. Tap below to schedule an event.",
+                        actionLabel = "Add Event",
+                        onActionClick = onAddEvent,
+                    )
+                }
+            } else {
+                items(
+                    items = uiState.timelineItems,
+                    key = { it.stableKey },
+                    contentType = { it.contentType },
+                ) { item ->
+                    when (item) {
+                        is DisplayTimelineItem.EventRow -> {
+                            val event = item.event
+                            if (event.isBreak) {
+                                BreakTimelineCard(
+                                    title = event.title,
+                                    rangeLabel = item.rangeLabel,
+                                    onClick = { onEventClick(event) },
+                                )
+                            } else {
+                                EventTimelineRow(
+                                    title = event.title,
+                                    clockPart = item.clockPart,
+                                    suffixPart = item.suffixPart,
+                                    rangeLabel = item.rangeLabel,
+                                    tintKey = event.colorKey,
+                                    isTask = false,
+                                    onClick = { onEventClick(event) },
+                                )
+                            }
+                        }
+                        is DisplayTimelineItem.DatedTaskRow -> {
+                            val t = item.task
+                            EventTimelineRow(
+                                title = t.title,
+                                clockPart = item.clockPart,
+                                suffixPart = item.suffixPart,
+                                rangeLabel = item.rangeLabel,
+                                tintKey = t.colorKey,
+                                isTask = true,
+                                onClick = { onTaskClick(t) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Day Summary card
+            item(key = "cal_day_summary", contentType = "day_summary") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.surfaceCard)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Day Summary",
+                        style = SwayTextStyles.titleMd,
+                        color = colors.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SummaryStatCell(
+                            icon = Icons.Rounded.CalendarToday,
+                            label = "${uiState.eventCount} ${if (uiState.eventCount == 1) "Event" else "Events"}",
+                            modifier = Modifier.weight(1f),
+                        )
+                        VerticalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                        SummaryStatCell(
+                            icon = Icons.Rounded.Coffee,
+                            label = "${uiState.breakCount} ${if (uiState.breakCount == 1) "Break" else "Breaks"}",
+                            modifier = Modifier.weight(1f).padding(start = 10.dp),
+                        )
+                        VerticalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                        SummaryStatCell(
+                            icon = Icons.Rounded.Schedule,
+                            label = "${uiState.focusCount} Focus",
+                            modifier = Modifier.weight(1f).padding(start = 10.dp),
+                        )
+                    }
+                }
+            }
+
+            // Upcoming events section
+            item(key = "cal_upcoming", contentType = "upcoming_card") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SwaySectionHeader(
+                        title = "Upcoming",
+                        actionText = if (uiState.upcomingEvents.isNotEmpty()) stringResource(R.string.see_all) else null,
+                        onActionClick = {
+                            uiState.firstUpcomingDayMillis?.let(onSelectDay)
+                        },
+                    )
+                    if (uiState.upcomingEvents.isEmpty()) {
+                        SwayEmptyCard(
+                            icon = Icons.Rounded.CalendarToday,
+                            title = "Nothing upcoming",
+                            subtitle = "Future events and deadlines will appear here.",
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(colors.surfaceCard)
+                                .border(
+                                    width = if (colors.isDark) 1.dp else 0.dp,
+                                    color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                                    shape = RoundedCornerShape(24.dp),
+                                ),
+                        ) {
+                            uiState.upcomingEvents.forEachIndexed { idx, upcoming ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) { onEventClick(upcoming.event) }
+                                        .heightIn(min = 60.dp)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (colors.isDark) colors.surfaceRaised else colors.surface)
+                                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Text(
+                                                text = upcoming.monthShort,
+                                                style = SwayTextStyles.labelSm,
+                                                color = colors.onSurfaceMuted,
+                                            )
+                                            Text(
+                                                text = upcoming.dayNumber,
+                                                style = SwayTextStyles.labelMd.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFeatureSettings = "tnum",
+                                                ),
+                                                color = colors.onSurface,
+                                            )
+                                        }
+                                        Text(
+                                            text = upcoming.event.title,
+                                            style = SwayTextStyles.labelLg,
+                                            color = colors.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = upcoming.startTimeText,
+                                        style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                                        color = colors.onSurfaceMuted,
+                                    )
+                                }
+                                if (idx < uiState.upcomingEvents.lastIndex) {
+                                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateStripPill(
+    day: DisplayCalendarDay,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = SwayTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val bg = if (selected) {
+        if (colors.isDark) colors.surfaceCard else colors.surface
+    } else {
+        colors.surfaceCard
+    }
+
+    val borderMod = if (selected) {
+        Modifier.drawWithCache {
+            val strokePx = 1.5.dp.toPx()
+            val half = strokePx / 2f
+            val corner = CornerRadius(size.width / 2f, size.width / 2f)
+            val stroke = Stroke(width = strokePx)
+            onDrawBehind {
+                drawRoundRect(
+                    brush = colors.brandGradient,
+                    topLeft = Offset(half, half),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = corner,
+                    style = stroke,
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .testTag(day.testTag)
+            .swayPressScale(pressed)
+            .width(50.dp)
+            .height(78.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .then(borderMod)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(bounded = true),
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = day.dayLetter,
+                style = SwayTextStyles.labelSm.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = if (selected) colors.onSurface else colors.onSurfaceMuted,
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (selected) Modifier.background(colors.brandGradient)
+                        else Modifier.background(if (colors.isDark) colors.navCircle else colors.cardLavender),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = day.dayNumber,
+                    style = SwayTextStyles.labelMd.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (selected) Color.White else colors.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventTimelineRow(
+    title: String,
+    clockPart: String,
+    suffixPart: String,
+    rangeLabel: String,
+    tintKey: String,
+    isTask: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = SwayTheme.colors
+    val tint = SwayTint.fromKey(tintKey)
+    val cardBg = colors.cardForTint(tint)
+    val accent = colors.accentForTint(tint)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(48.dp)
+                .padding(top = 8.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(
+                text = clockPart,
+                style = SwayTextStyles.labelMd.copy(fontFeatureSettings = "tnum"),
+                color = colors.onSurface,
+                textAlign = TextAlign.End,
+            )
+            Text(
+                text = suffixPart,
+                style = SwayTextStyles.labelSm,
+                color = colors.onSurfaceMuted,
+                textAlign = TextAlign.End,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(IntrinsicSize.Min)
+                .swayPressScale(pressed)
+                .clip(RoundedCornerShape(24.dp))
+                .background(cardBg)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(bounded = true),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(accent),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (isTask) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Task due",
+                            tint = accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = SwayTextStyles.titleMd,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.2f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = rangeLabel,
+                        style = SwayTextStyles.labelSm.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreakTimelineCard(
+    title: String,
+    rangeLabel: String,
+    onClick: () -> Unit,
+) {
+    val colors = SwayTheme.colors
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 60.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surfaceCard.copy(alpha = 0.7f))
+            .swayBreakStripes(colors.brandPurple.copy(alpha = 0.14f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(colors.brandHorizontalGradient),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.brandGradient)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = SwayTextStyles.labelSm,
+                        color = Color.White,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = rangeLabel,
+                style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                color = colors.onSurfaceMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryStatCell(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SwayTheme.colors
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.onSurfaceMuted,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            style = SwayTextStyles.labelMd.copy(fontFeatureSettings = "tnum"),
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

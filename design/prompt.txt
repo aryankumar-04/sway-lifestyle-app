@@ -1,0 +1,97 @@
+ROLE
+You are a senior Android developer. Build a complete, working, native Android
+app called "Sway", a lifestyle app for notes, tasks, goals and calendar.
+The 10 attached screenshots (5 screens, light and dark) are the exact UI.
+design.md is the design system. If they differ, the screenshots win.
+TECH
+- Kotlin, Jetpack Compose, Material 3 (fully themed to match my design)
+- Single activity, single module, Navigation Compose
+- MVVM: ViewModel, StateFlow, repository
+- Room for data, DataStore for settings
+- minSdk 26, latest stable targetSdk, stable libraries only
+- 100% offline: no login, no server, no analytics, no INTERNET permission
+- No camera, audio or notification features in version 1
+DESIGN
+- Copy layout, spacing, colors, radius, icons, fonts (bundle Inter) and type
+  sizes exactly. Do not redesign.
+- Title "My Evernote" becomes "My Sway".
+- Nav order: Create, Notes, Goals, Tasks, Calendar. Same icons everywhere.
+- Goals activity card has the title "Daily Activity".
+- The grey sparkle in the images is not part of the UI.
+- Themes: System, Light, Dark.
+FIRST LAUNCH
+- Ask only the user's name (greeting: "Hi, {name}"). Use a default avatar.
+- Add sample data like the screenshots, dated relative to today.
+- Profile sheet has "Clear sample data".
+NAVIGATION (bottom nav stays fixed, each tab keeps its scroll position)
+Create tab (start screen)
+- New Note / Notebook > note editor
+- New Task > task editor
+- Event > event editor
+- Camera, Audio > "Coming soon"
+- Profile card > profile sheet
+- Quick idea box > saves a note
+- Recent Activity row > opens that item. See All > activity list
+- Templates > note editor with a ready template
+- Tapping the Create tab again > sheet: Note, Task, Event, Goal
+Notes tab
+- Shortcut, Tags, Recent, Shared > filtered lists (Shared shows an empty state)
+- Note card, pinned item > editor. Notebook row > its notes
+- FAB > new note
+Goals tab
+- Weekly, Daily, Monthly change the charts
+- Goal card > edit. See All > all goals. Add goal from See All
+- "Add focus time" by tapping the Focus Time card
+Tasks tab
+- Checkbox completes a task and moves it to Completed
+- Pills filter All, To Do, In Progress, Done
+- Card > edit. FAB > new task
+Calendar tab
+- Date strip selects a day. Calendar button > date picker
+- Timeline, Day Summary and Upcoming use real events and dated tasks
+- Card > edit. FAB > new event
+Everywhere
+- Avatar > profile sheet (name, theme, clear sample data)
+- Search > searches notes, tasks and events
+- Bell, add-people > "Coming soon"
+- More > sort options
+- Editors have save, delete with undo, and validation
+- System back closes sheets first, then editors, then returns to Create
+REAL LOGIC
+- All counts, progress bars, charts and summaries come from Room data.
+  Show friendly empty states. Never show hardcoded numbers.
+- Streak = days in a row with at least 1 completed task.
+- Achievements: Early Bird (finish a task before 8 AM), Task Master
+  (50 tasks), Deep Focus (10 focus hours).
+- Use the device date and time format.
+ANIMATION (smooth and premium, never slow)
+- Nav pill slides and expands, 300ms
+- Sheets use spring motion with 40% dim; FAB plus rotates 45 degrees
+- Press scale 0.96; progress and charts fill in 600ms
+- Gentle list item and screen transitions
+- Animate with graphicsLayer and Compose animation APIs, so motion follows
+  the display refresh rate (60/90/120Hz). Do not hardcode frame timing.
+- Respect the system "remove animations" setting.
+PERFORMANCE (must run well on 2GB RAM phones)
+- LazyColumn/LazyRow with stable keys and content types
+- Stable, immutable UI state; avoid extra recompositions
+- Database and file work off the main thread
+- Vector icons, small compressed images, no real-time blur
+- Cache gradient stripes with drawWithCache
+- On low-RAM devices, reduce shadows and decorative art
+- Enable R8 and resource shrinking for release
+SCREEN FIT
+- Edge-to-edge with correct status bar, notch, gesture bar and keyboard insets
+- Works from 360dp phones upward; center content at max 600dp on tablets
+- No fixed screen heights; FAB and nav never cover the last item
+- Support large font sizes without clipping
+- Keep state on rotation and after the app is closed by the system
+STABILITY
+- No "!!", handle errors, block double taps, limit text length safely
+- Room migrations, never destructive
+- Add unit tests for progress, streak and date logic
+BUILD ORDER
+1 theme and shared components, 2 database, 3 five screens, 4 editors and
+navigation, 5 animations, 6 performance and crash check.
+After each step, make sure the app builds and runs, then continue.
+At the end, list what is done, what is not and how to test it. You can hotlink images from the html

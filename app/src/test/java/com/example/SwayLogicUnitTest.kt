@@ -6,6 +6,10 @@ import com.example.data.GoalPeriod
 import com.example.data.SwayStats
 import com.example.data.TaskEntity
 import com.example.data.TaskStatus
+import com.example.data.TimeFormatMode
+import com.example.data.WeekStartDay
+import com.example.data.computeProfileInitials
+import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,5 +93,48 @@ class SwayLogicUnitTest {
         assertEquals("45m", DateUtils.formatDuration(45))
         assertEquals("2h", DateUtils.formatDuration(120))
         assertEquals("1h 30m", DateUtils.formatDuration(90))
+    }
+
+    @Test
+    fun weekStartDay_shiftsWeekWindowIndicesAndLabels() {
+        // Pick Sunday 2026-12-27
+        val cal = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 27, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val sunday = DateUtils.startOfDayMillis(cal.timeInMillis)
+        val monday = DateUtils.addDays(sunday, -6)
+
+        assertEquals(sunday, DateUtils.startOfWeek(sunday, WeekStartDay.SUNDAY))
+        assertEquals(monday, DateUtils.startOfWeek(sunday, WeekStartDay.MONDAY))
+
+        assertEquals(0, DateUtils.dayOfWeekIndex(sunday, WeekStartDay.SUNDAY))
+        assertEquals(6, DateUtils.dayOfWeekIndex(sunday, WeekStartDay.MONDAY))
+
+        assertEquals("Sun", DateUtils.weekDayShortNames(WeekStartDay.SUNDAY).first())
+        assertEquals("Mon", DateUtils.weekDayShortNames(WeekStartDay.MONDAY).first())
+        assertEquals(listOf("S", "M", "T", "W", "T", "F", "S"), DateUtils.weekDayLetters(WeekStartDay.SUNDAY))
+        assertEquals(listOf("M", "T", "W", "T", "F", "S", "S"), DateUtils.weekDayLetters(WeekStartDay.MONDAY))
+    }
+
+    @Test
+    fun timeFormatMode_resolvesAndFormats12hAnd24h() {
+        assertTrue(TimeFormatMode.H24.resolveIs24Hour(systemIs24Hour = false))
+        assertFalse(TimeFormatMode.H12.resolveIs24Hour(systemIs24Hour = true))
+        assertTrue(TimeFormatMode.SYSTEM.resolveIs24Hour(systemIs24Hour = true))
+        assertFalse(TimeFormatMode.SYSTEM.resolveIs24Hour(systemIs24Hour = false))
+
+        assertEquals("14:05", DateUtils.formatMinutesOfDay(is24Hour = true, minutesOfDay = 14 * 60 + 5))
+        assertEquals("2:05 PM", DateUtils.formatMinutesOfDay(is24Hour = false, minutesOfDay = 14 * 60 + 5))
+        assertEquals("00:30" to "24H", DateUtils.formatMinutesCompactParts(is24Hour = true, minutesOfDay = 30))
+        assertEquals("12:30" to "AM", DateUtils.formatMinutesCompactParts(is24Hour = false, minutesOfDay = 30))
+    }
+
+    @Test
+    fun profileInitials_formatsCommonNames() {
+        assertEquals("JS", computeProfileInitials("J.Snow"))
+        assertEquals("AG", computeProfileInitials("Aryan Gupta"))
+        assertEquals("SW", computeProfileInitials("Sway"))
+        assertEquals("S", computeProfileInitials("   "))
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -73,11 +76,13 @@ fun SwayFloatingBottomNav(
     selectedTab: SwayTab,
     onTabClick: (SwayTab) -> Unit,
     modifier: Modifier = Modifier,
+    onTabDragSelect: (SwayTab) -> Unit = onTabClick,
 ) {
     val colors = SwayTheme.colors
     val reduceMotion = SwayTheme.reduceMotion
     val isLowRam = SwayTheme.isLowRam
     val density = LocalDensity.current
+    val currentOnTabDragSelect by rememberUpdatedState(onTabDragSelect)
 
     val shadowMod = if (isLowRam) {
         Modifier
@@ -126,6 +131,31 @@ fun SwayFloatingBottomNav(
                     color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
                     shape = CircleShape,
                 )
+                .pointerInput(Unit) {
+                    var lastIdx = -1
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            val w = size.width.coerceAtLeast(1)
+                            val idx = ((offset.x / w) * SwayTab.entries.size)
+                                .toInt()
+                                .coerceIn(0, SwayTab.entries.lastIndex)
+                            lastIdx = idx
+                        },
+                        onDragEnd = { lastIdx = -1 },
+                        onDragCancel = { lastIdx = -1 },
+                        onHorizontalDrag = { change, _ ->
+                            val w = size.width.coerceAtLeast(1)
+                            val idx = ((change.position.x / w) * SwayTab.entries.size)
+                                .toInt()
+                                .coerceIn(0, SwayTab.entries.lastIndex)
+                            if (idx != lastIdx) {
+                                lastIdx = idx
+                                change.consume()
+                                currentOnTabDragSelect(SwayTab.entries[idx])
+                            }
+                        },
+                    )
+                }
                 .padding(horizontal = barPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,

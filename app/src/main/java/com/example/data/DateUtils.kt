@@ -75,11 +75,25 @@ object DateUtils {
         }
     }
 
-    fun startOfWeekSunday(epochMillis: Long = System.currentTimeMillis()): Long {
+    /** Positive delay until the start of the next local calendar day (handles DST safely). */
+    fun millisUntilNextMidnight(nowMillis: Long = System.currentTimeMillis()): Long {
+        val nextMidnight = addDays(startOfDayMillis(nowMillis), 1)
+        return (nextMidnight - nowMillis).coerceAtLeast(1_000L)
+    }
+
+    fun startOfWeekSunday(epochMillis: Long = System.currentTimeMillis()): Long =
+        startOfWeek(epochMillis, WeekStartDay.SUNDAY)
+
+    fun startOfWeek(
+        epochMillis: Long = System.currentTimeMillis(),
+        weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    ): Long {
         val dayStart = startOfDayMillis(epochMillis)
+        val firstDay = if (weekStartDay == WeekStartDay.SUNDAY) Calendar.SUNDAY else Calendar.MONDAY
         return withCalendar(dayStart) { cal ->
             val dow = cal.get(Calendar.DAY_OF_WEEK) // Sun=1..Sat=7
-            cal.add(Calendar.DAY_OF_YEAR, -(dow - Calendar.SUNDAY))
+            val offset = (dow - firstDay + 7) % 7
+            cal.add(Calendar.DAY_OF_YEAR, -offset)
             cal.timeInMillis
         }
     }
@@ -92,11 +106,33 @@ object DateUtils {
         }
     }
 
-    fun dayOfWeekIndexSundayFirst(epochMillis: Long): Int {
+    fun dayOfWeekIndexSundayFirst(epochMillis: Long): Int =
+        dayOfWeekIndex(epochMillis, WeekStartDay.SUNDAY)
+
+    fun dayOfWeekIndex(
+        epochMillis: Long,
+        weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    ): Int {
+        val firstDay = if (weekStartDay == WeekStartDay.SUNDAY) Calendar.SUNDAY else Calendar.MONDAY
         return withCalendar(epochMillis) { cal ->
-            (cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceIn(0, 6)
+            val dow = cal.get(Calendar.DAY_OF_WEEK)
+            ((dow - firstDay + 7) % 7).coerceIn(0, 6)
         }
     }
+
+    fun weekDayLetters(weekStartDay: WeekStartDay): List<String> =
+        if (weekStartDay == WeekStartDay.SUNDAY) {
+            listOf("S", "M", "T", "W", "T", "F", "S")
+        } else {
+            listOf("M", "T", "W", "T", "F", "S", "S")
+        }
+
+    fun weekDayShortNames(weekStartDay: WeekStartDay): List<String> =
+        if (weekStartDay == WeekStartDay.SUNDAY) {
+            listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        } else {
+            listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        }
 
     fun dayOfWeekShortLetter(epochMillis: Long): String {
         return fmtDayShortLetter.format(epochMillis).uppercase(Locale.getDefault()).take(1)

@@ -105,15 +105,13 @@ import com.example.data.GoalEntity
 import com.example.data.NoteEntity
 import com.example.data.TaskEntity
 import com.example.data.TaskStatus
+import com.example.ui.components.ColorTintPicker
 import com.example.ui.components.SwayPrimaryButton
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
-import com.example.ui.theme.SwayTint
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlinx.coroutines.launch
-
-private val tintOptions = listOf("lavender", "blue", "pink", "yellow")
 
 /**
  * Dismisses field focus and keyboard only after a deliberate user scroll drag exceeding [threshold].
@@ -314,47 +312,6 @@ private fun EditorChrome(
                         testTag = "editor_save_button",
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColorTintPicker(
-    selectedKey: String,
-    onSelect: (String) -> Unit,
-) {
-    val colors = SwayTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Card Color", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            tintOptions.forEach { key ->
-                val accent = colors.accentForTint(SwayTint.fromKey(key))
-                val active = selectedKey == key
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .border(
-                            width = if (active) 2.dp else 0.dp,
-                            color = if (active) colors.onSurface else Color.Transparent,
-                            shape = CircleShape,
-                        )
-                        .padding(4.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                        .clickable(role = Role.RadioButton) { onSelect(key) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (active) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Selected $key",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
                 }
             }
         }
@@ -661,8 +618,8 @@ fun TaskEditorScreen(
     onSave: (TaskEntity) -> Unit,
     onDelete: (TaskEntity) -> Unit,
     onBack: () -> Unit,
+    is24Hour: Boolean = android.text.format.DateFormat.is24HourFormat(LocalContext.current),
 ) {
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var title by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.title) }
@@ -701,6 +658,7 @@ fun TaskEditorScreen(
         val state = rememberTimePickerState(
             initialHour = dueTimeMinutes / 60,
             initialMinute = dueTimeMinutes % 60,
+            is24Hour = is24Hour,
         )
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showTimePicker = false },
@@ -783,7 +741,7 @@ fun TaskEditorScreen(
             )
             PickerFieldButton(
                 label = "Time",
-                value = DateUtils.formatMinutesOfDay(context, dueTimeMinutes),
+                value = DateUtils.formatMinutesOfDay(is24Hour, dueTimeMinutes),
                 icon = Icons.Rounded.Schedule,
                 onClick = { showTimePicker = true },
                 modifier = Modifier.weight(1f),
@@ -809,9 +767,9 @@ fun EventEditorScreen(
     onSave: (EventEntity) -> Unit,
     onDelete: (EventEntity) -> Unit,
     onBack: () -> Unit,
+    is24Hour: Boolean = android.text.format.DateFormat.is24HourFormat(LocalContext.current),
 ) {
     val colors = SwayTheme.colors
-    val context = LocalContext.current
 
     var title by rememberSaveable(initialEvent.id) { mutableStateOf(initialEvent.title) }
     var notesValue by rememberSaveable(initialEvent.id, stateSaver = TextFieldValue.Saver) {
@@ -854,7 +812,11 @@ fun EventEditorScreen(
 
     editingStartTime?.let { isStart ->
         val current = if (isStart) startMin else endMin
-        val state = rememberTimePickerState(initialHour = current / 60, initialMinute = current % 60)
+        val state = rememberTimePickerState(
+            initialHour = current / 60,
+            initialMinute = current % 60,
+            is24Hour = is24Hour,
+        )
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { editingStartTime = null },
             confirmButton = {
@@ -931,14 +893,14 @@ fun EventEditorScreen(
         ) {
             PickerFieldButton(
                 label = "Start",
-                value = DateUtils.formatMinutesOfDay(context, startMin),
+                value = DateUtils.formatMinutesOfDay(is24Hour, startMin),
                 icon = Icons.Rounded.Schedule,
                 onClick = { editingStartTime = true },
                 modifier = Modifier.weight(1f),
             )
             PickerFieldButton(
                 label = "End",
-                value = DateUtils.formatMinutesOfDay(context, endMin),
+                value = DateUtils.formatMinutesOfDay(is24Hour, endMin),
                 icon = Icons.Rounded.Schedule,
                 onClick = { editingStartTime = false },
                 modifier = Modifier.weight(1f),

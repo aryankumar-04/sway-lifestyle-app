@@ -505,9 +505,8 @@ fun CreateScreen(
                                     ActivityType.TASK -> Icons.Rounded.AssignmentTurnedIn
                                     ActivityType.EVENT -> Icons.Rounded.ChatBubble
                                 }
-                                val tint = SwayTint.fromKey(entry.colorKey)
-                                val rowBg = colors.cardForTint(tint)
-                                val iconTint = colors.accentForTint(tint)
+                                val rowBg = colors.cardForKey(entry.colorKey)
+                                val iconTint = colors.accentForKey(entry.colorKey)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()

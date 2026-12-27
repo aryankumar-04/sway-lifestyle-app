@@ -254,7 +254,6 @@ private fun SearchRow(
     onClick: () -> Unit,
 ) {
     val colors = SwayTheme.colors
-    val tint = SwayTint.fromKey(tintKey)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -270,13 +269,13 @@ private fun SearchRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(colors.cardForTint(tint)),
+                .background(colors.cardForKey(tintKey)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = colors.accentForTint(tint),
+                tint = colors.accentForKey(tintKey),
                 modifier = Modifier.size(20.dp),
             )
         }

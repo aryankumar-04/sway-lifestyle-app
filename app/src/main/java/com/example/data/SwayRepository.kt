@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -7,6 +8,7 @@ import kotlinx.coroutines.withContext
 class SwayRepository(
     private val dao: SwayDao,
     private val preferences: SwayPreferences,
+    private val avatarStore: AvatarImageStore,
 ) {
     val notesFlow: Flow<List<NoteEntity>> = dao.observeNotes()
     val tasksFlow: Flow<List<TaskEntity>> = dao.observeTasks()
@@ -16,7 +18,8 @@ class SwayRepository(
     val settingsFlow: Flow<UserSettings> = preferences.settingsFlow
 
     suspend fun ensureSampleDataSeeded() = withContext(Dispatchers.IO) {
-        if (dao.totalRecordCount() == 0) {
+        val current = preferences.currentSettings()
+        if (!current.disableSampleReseed && !current.hasSeededSampleData && dao.totalRecordCount() == 0) {
             val now = System.currentTimeMillis()
             dao.insertNotes(SampleData.notes(now))
             dao.insertTasks(SampleData.tasks(now))
@@ -27,26 +30,143 @@ class SwayRepository(
         }
     }
 
-    suspend fun clearSampleData() = withContext(Dispatchers.IO) {
-        dao.deleteSampleNotes()
-        dao.deleteSampleTasks()
-        dao.deleteSampleEvents()
-        dao.deleteSampleGoals()
-        dao.deleteSampleFocusSessions()
-        preferences.markSampleSeeded(false)
-    }
-
     suspend fun completeOnboarding(name: String) = withContext(Dispatchers.IO) {
         preferences.completeOnboarding(name)
         ensureSampleDataSeeded()
     }
 
-    suspend fun updateUserName(name: String) = withContext(Dispatchers.IO) {
-        preferences.updateUserName(name)
+    suspend fun saveProfile(name: String, description: String) = withContext(Dispatchers.IO) {
+        preferences.saveProfile(name, description)
+    }
+
+    /** Commits name, description, and pending avatar edit (new temp preview or removal) atomically. */
+    suspend fun saveProfileChanges(
+        name: String,
+        description: String,
+        pendingTempAvatarPath: String?,
+        removeAvatar: Boolean,
+    ) = withContext(Dispatchers.IO) {
+        val previousPath = preferences.currentSettings().avatarPath
+        var committedNewPath: String? = null
+        try {
+            when {
+                !pendingTempAvatarPath.isNullOrBlank() -> {
+                    val newPath = avatarStore.commitTempPreview(pendingTempAvatarPath)
+                    committedNewPath = newPath
+                    preferences.saveProfile(name, description)
+                    preferences.updateAvatarPath(newPath)
+                    if (previousPath != null && previousPath != newPath) {
+                        avatarStore.deleteFile(previousPath)
+                    }
+                }
+                removeAvatar -> {
+                    preferences.saveProfile(name, description)
+                    preferences.updateAvatarPath(null)
+                    avatarStore.deleteFile(previousPath)
+                }
+                else -> {
+                    preferences.saveProfile(name, description)
+                }
+            }
+        } catch (t: Throwable) {
+            if (committedNewPath != null) {
+                avatarStore.deleteFile(committedNewPath)
+            }
+            throw t
+        }
+    }
+
+    suspend fun deleteTempAvatarPreview(tempPath: String?) = withContext(Dispatchers.IO) {
+        avatarStore.deleteTempPreview(tempPath)
+    }
+
+    suspend fun importAvatarFromUri(uri: Uri): String = withContext(Dispatchers.IO) {
+        val previousPath = preferences.currentSettings().avatarPath
+        val newPath = avatarStore.importFromUri(uri)
+        try {
+            preferences.updateAvatarPath(newPath)
+        } catch (t: Throwable) {
+            avatarStore.deleteFile(newPath)
+            throw t
+        }
+        if (previousPath != newPath) {
+            avatarStore.deleteFile(previousPath)
+        }
+        newPath
+    }
+
+    suspend fun removeAvatar() = withContext(Dispatchers.IO) {
+        val previousPath = preferences.currentSettings().avatarPath
+        preferences.updateAvatarPath(null)
+        avatarStore.deleteFile(previousPath)
     }
 
     suspend fun updateThemeMode(mode: ThemeMode) = withContext(Dispatchers.IO) {
         preferences.updateThemeMode(mode)
+    }
+
+    suspend fun updateWeekStartDay(day: WeekStartDay) = withContext(Dispatchers.IO) {
+        preferences.updateWeekStartDay(day)
+    }
+
+    suspend fun updateTimeFormatMode(mode: TimeFormatMode) = withContext(Dispatchers.IO) {
+        preferences.updateTimeFormatMode(mode)
+    }
+
+    suspend fun updateStartScreen(screen: StartScreen) = withContext(Dispatchers.IO) {
+        preferences.updateStartScreen(screen)
+    }
+
+    suspend fun buildBackupJson(): String = withContext(Dispatchers.IO) {
+        val settings = preferences.currentSettings()
+        val avatarBytes = avatarStore.readBytes(settings.avatarPath)
+        val payload = SwayBackupPayload(
+            exportedAt = System.currentTimeMillis(),
+            settings = settings,
+            avatarBytes = avatarBytes,
+            notes = dao.getAllNotes(),
+            tasks = dao.getAllTasks(),
+            events = dao.getAllEvents(),
+            goals = dao.getAllGoals(),
+            focusSessions = dao.getAllFocusSessions(),
+        )
+        SwayBackupManager.encodeToJson(payload)
+    }
+
+    suspend fun validateBackupJson(jsonText: String): Result<SwayBackupPayload> =
+        withContext(Dispatchers.IO) {
+            SwayBackupManager.parseAndValidate(jsonText)
+        }
+
+    suspend fun restoreFromBackup(payload: SwayBackupPayload) = withContext(Dispatchers.IO) {
+        val previousPath = preferences.currentSettings().avatarPath
+        val newAvatarPath = payload.avatarBytes?.let { bytes ->
+            avatarStore.importFromBytes(bytes)
+        }
+        try {
+            dao.replaceAllData(
+                notes = payload.notes,
+                tasks = payload.tasks,
+                events = payload.events,
+                goals = payload.goals,
+                focusSessions = payload.focusSessions,
+            )
+            preferences.restoreFromBackup(payload.settings, newAvatarPath)
+        } catch (t: Throwable) {
+            if (newAvatarPath != null) {
+                avatarStore.deleteFile(newAvatarPath)
+            }
+            throw t
+        }
+        if (previousPath != null && previousPath != newAvatarPath) {
+            avatarStore.deleteFile(previousPath)
+        }
+    }
+
+    suspend fun deleteAllData() = withContext(Dispatchers.IO) {
+        dao.clearAllData()
+        avatarStore.deleteAll()
+        preferences.wipeAllAndSuppressSampleData()
     }
 
     // Note CRUD

@@ -1,0 +1,542 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Settings — Sway</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#6B4EFF',
+        'on-primary': '#FFFFFF',
+        'brand-purple': '#BEA1FF',
+        'brand-fab': '#C39FFF',
+        'accent-yellow': '#F4C042',
+        'accent-blue': '#44A5E6',
+        'accent-pink': '#F980BB',
+        'accent-orange': '#F28B50',
+        'grad-purple': '#B99CFA',
+        'grad-pink': '#F980BB',
+        'grad-yellow': '#F2C852',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#1A1408',
+        'light-on-surface-muted': '#55535A',
+        'light-surface-card': '#F6F5F8',
+        'light-surface-raised': '#FFFFFF',
+        'light-card-lavender': '#F5F0FF',
+        'light-card-blue': '#EBF7FF',
+        'light-card-pink': '#FFF3F9',
+        'light-card-yellow': '#FFF8E6',
+        'light-nav-bg': '#19024C',
+        'light-nav-circle': '#3B2566',
+        'light-border-subtle': '#E8E6EE',
+        'light-see-all': '#6B4EFF',
+        'dark-surface': '#0F0A1F',
+        'dark-on-surface': '#F5F3FF',
+        'dark-on-surface-muted': '#A9A3C2',
+        'dark-surface-card': '#1B1433',
+        'dark-surface-raised': '#241B42',
+        'dark-card-lavender': '#231B3E',
+        'dark-card-blue': '#16203B',
+        'dark-card-pink': '#2B1733',
+        'dark-card-yellow': '#2B221C',
+        'dark-nav-bg': '#241556',
+        'dark-nav-circle': '#35236E',
+        'dark-border-subtle': '#2F264A',
+        'dark-see-all': '#BEA1FF',
+      },
+      borderRadius: {
+        'xs': '6px',
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '20px',
+        'bottom-safe': '140px',
+      },
+      fontFamily: {
+        'stat': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'stat-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['19px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'press': '120ms',
+        'nav-pill': '300ms',
+        'sheet-enter': '320ms',
+        'chart-fill': '600ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'nav-pill': '0ms',
+        'sheet-enter': '0ms',
+        'chart-fill': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'nav-pill': 'cubic-bezier(0.0, 0.0, 0.2, 1.0)',
+        'sheet-enter': 'cubic-bezier(0.22, 1.15, 0.36, 1)',
+        'chart-fill': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .grad-circle { background: linear-gradient(135deg, #B99CFA 0%, #F980BB 55%, #F2C852 100%); }
+    .grad-pill-active {
+      background: linear-gradient(135deg, #B99CFA 0%, #F980BB 55%, #F2C852 100%);
+      padding: 1.5px;
+    }
+    .pressable { transition: transform 120ms ease-out; }
+    .pressable:active { transform: scale(0.96); }
+    .sheet-panel { transition: transform 320ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 220ms ease-out; }
+    .sheet-scrim { transition: opacity 220ms ease-out; }
+    @keyframes screenEnter {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .screen-enter {
+      animation: screenEnter 300ms ease-out forwards;
+    }
+    #theme-slider {
+      transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+  <script>
+    (function() {
+      var mode = 'light';
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var q = params.get('theme');
+        var storedMode = localStorage.getItem('evernote_theme_mode');
+        var storedTheme = localStorage.getItem('evernote_theme');
+        if (q === 'dark' || q === 'light') {
+          mode = q;
+        } else if (storedMode) {
+          mode = storedMode;
+        } else if (storedTheme === 'dark' || storedTheme === 'light') {
+          mode = storedTheme;
+        }
+      } catch (e) {}
+      var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      if (isDark) document.documentElement.classList.add('dark');
+      window.__initialThemeMode = mode;
+    })();
+  </script>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-brand-purple/30">
+
+  <main class="screen-enter w-full max-w-[430px] mx-auto min-h-[884px] flex flex-col px-page-margin pt-4 pb-10" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Header -->
+    <header class="mb-6">
+      <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Settings</h1>
+      <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5" data-design-text-token="body-sm">Make Sway yours</p>
+    </header>
+
+    <!-- Profile -->
+    <section class="mb-6">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Profile</h2>
+      <div class="rounded-xl p-5 bg-light-surface-card dark:bg-dark-surface-card border border-light-border-subtle/60 dark:border-dark-border-subtle flex flex-col gap-3.5">
+        <!-- Avatar + Edit button -->
+        <div class="flex justify-center mb-1">
+          <div class="relative w-24 h-24">
+            <img id="profile-avatar-img" src="https://lh3.googleusercontent.com/aida/ALJJyrDs6PO_Mvc5nlg_y93fDBYIoqZdjbvivArPpO0Q4AjKKGuGgTkSGm5RHZbYzgOjP66ZnIi0RXy31vmAhnUOGRDVZSezhSi3UZJ88AWr2FtXohToIZs8_cxA-Lai2ZeTb_9y-q1F6s9tjrqKBF38-aQyeaDvf3s0tffIOTKa1vyQBSINm8OcElcWx0Mv4wkNIaZ7E1P0ZF5wMvxIPXdhYAxP8jF-yXYRGgvQcGNKfKhLLpZ-IW75" alt="J.Snow profile photo" class="w-24 h-24 rounded-full object-cover border border-light-border-subtle dark:border-dark-border-subtle">
+            <div id="profile-avatar-initials" class="hidden w-24 h-24 rounded-full bg-light-card-lavender dark:bg-dark-card-lavender border border-light-border-subtle dark:border-dark-border-subtle items-center justify-center font-headline text-headline-lg text-primary dark:text-brand-purple">JS</div>
+            <button type="button" onclick="openAvatarSheet()" aria-label="Edit profile photo" class="pressable absolute -bottom-2 -right-2 w-12 h-12 flex items-center justify-center rounded-full">
+              <span class="w-8 h-8 rounded-full grad-circle ring-2 ring-light-surface-card dark:ring-dark-surface-card flex items-center justify-center text-on-primary shadow-sm">
+                <span class="material-symbols-outlined text-[16px]">edit</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Name Field -->
+        <div class="rounded-md px-4 py-2.5 bg-light-surface dark:bg-dark-surface border border-light-border-subtle dark:border-dark-border-subtle">
+          <label for="profile-name" class="block font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mb-0.5" data-design-text-token="label-sm">Name</label>
+          <input id="profile-name" type="text" value="J.Snow" onfocus="keepFieldVisible(this)" class="w-full bg-transparent border-0 p-0 font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface focus:ring-0">
+        </div>
+
+        <!-- Description Field -->
+        <div class="rounded-md px-4 py-2.5 bg-light-surface dark:bg-dark-surface border border-light-border-subtle dark:border-dark-border-subtle">
+          <label for="profile-desc" class="block font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mb-0.5" data-design-text-token="label-sm">Description</label>
+          <textarea id="profile-desc" rows="2" maxlength="100" oninput="updateDescCount()" onfocus="keepFieldVisible(this)" class="w-full bg-transparent border-0 p-0 resize-none font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:ring-0">Building small habits every day.</textarea>
+          <div class="flex justify-end mt-1">
+            <span id="desc-counter" class="font-label text-label-sm tabular-nums text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="label-sm">32/100</span>
+          </div>
+        </div>
+
+        <!-- Save Profile Button -->
+        <button type="button" onclick="saveProfile()" class="pressable w-full min-h-[48px] rounded-full bg-brand-purple text-on-primary dark:text-light-on-surface font-label text-label-lg font-semibold mt-0.5" data-design-text-token="label-lg">Save Profile</button>
+      </div>
+    </section>
+
+    <!-- Appearance -->
+    <section class="mb-6">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Appearance</h2>
+      <div class="rounded-xl px-4 py-3 bg-light-surface-card dark:bg-dark-surface-card border border-light-border-subtle/60 dark:border-dark-border-subtle flex items-center justify-between gap-3">
+        <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Theme</span>
+        <div class="relative grid grid-cols-3 rounded-full bg-light-border-subtle/70 dark:bg-dark-surface-raised p-1 w-[212px]">
+          <div id="theme-slider" class="absolute top-1 left-1 w-[68px] h-[calc(100%-8px)] rounded-full grad-pill-active pointer-events-none">
+            <div class="w-full h-full rounded-full bg-light-surface dark:bg-dark-surface-card"></div>
+          </div>
+          <button type="button" data-theme-opt="system" onclick="setThemeMode(&#39;system&#39;)" class="pressable relative z-10 min-h-[36px] rounded-full font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="label-md">System</button>
+          <button type="button" data-theme-opt="light" onclick="setThemeMode(&#39;light&#39;)" class="pressable relative z-10 min-h-[36px] rounded-full font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="label-md">Light</button>
+          <button type="button" data-theme-opt="dark" onclick="setThemeMode(&#39;dark&#39;)" class="pressable relative z-10 min-h-[36px] rounded-full font-label text-label-md text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="label-md">Dark</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preferences -->
+    <section class="mb-6">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Preferences</h2>
+      <div class="rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-border-subtle/60 dark:border-dark-border-subtle divide-y divide-light-border-subtle dark:divide-dark-border-subtle">
+        <button type="button" onclick="openPrefSheet(&#39;week&#39;)" class="pressable w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 text-left">
+          <span class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-sm bg-light-card-blue dark:bg-dark-card-blue flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px] text-accent-blue">calendar_today</span>
+            </span>
+            <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Week starts on</span>
+          </span>
+          <span class="flex items-center gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted font-body text-body-md">
+            <span id="pref-week-val">Monday</span>
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+          </span>
+        </button>
+
+        <button type="button" onclick="openPrefSheet(&#39;time&#39;)" class="pressable w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 text-left">
+          <span class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-sm bg-light-card-yellow dark:bg-dark-card-yellow flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px] text-accent-yellow">schedule</span>
+            </span>
+            <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Time format</span>
+          </span>
+          <span class="flex items-center gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted font-body text-body-md">
+            <span id="pref-time-val">12-hour</span>
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+          </span>
+        </button>
+
+        <button type="button" onclick="openPrefSheet(&#39;start&#39;)" class="pressable w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 text-left">
+          <span class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-sm bg-light-card-lavender dark:bg-dark-card-lavender flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px] text-primary dark:text-brand-purple">auto_awesome</span>
+            </span>
+            <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Start screen</span>
+          </span>
+          <span class="flex items-center gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted font-body text-body-md">
+            <span id="pref-start-val">Create</span>
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Data -->
+    <section class="mb-6">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">Data</h2>
+      <div class="rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-border-subtle/60 dark:border-dark-border-subtle divide-y divide-light-border-subtle dark:divide-dark-border-subtle">
+        <button type="button" onclick="showToast(&#39;Backup exported&#39;)" class="pressable w-full px-4 py-3.5 min-h-[64px] flex items-center justify-between gap-3 text-left">
+          <span class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-sm bg-light-card-blue dark:bg-dark-card-blue flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px] text-accent-blue">download</span>
+            </span>
+            <span>
+              <span class="block font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Export backup</span>
+              <span class="block font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Save a copy to your phone</span>
+            </span>
+          </span>
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted dark:text-dark-on-surface-muted">chevron_right</span>
+        </button>
+
+        <button type="button" onclick="showToast(&#39;Backup imported&#39;)" class="pressable w-full px-4 py-3.5 min-h-[64px] flex items-center justify-between gap-3 text-left">
+          <span class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-sm bg-light-card-lavender dark:bg-dark-card-lavender flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px] text-primary dark:text-brand-purple">upload</span>
+            </span>
+            <span>
+              <span class="block font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Import backup</span>
+              <span class="block font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Restore from a file</span>
+            </span>
+          </span>
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted dark:text-dark-on-surface-muted">chevron_right</span>
+        </button>
+
+        <button type="button" onclick="openDeleteDialog()" class="pressable w-full px-4 py-3.5 min-h-[64px] flex items-center justify-between gap-3 text-left">
+          <span class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-sm bg-red-500/15 flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px] text-red-500 dark:text-red-400">delete</span>
+            </span>
+            <span>
+              <span class="block font-label text-label-lg text-red-600 dark:text-red-400" data-design-text-token="label-lg">Delete all data</span>
+              <span class="block font-body text-body-sm text-red-600 dark:text-red-400/80" data-design-text-token="body-sm">This cannot be undone</span>
+            </span>
+          </span>
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted dark:text-dark-on-surface-muted">chevron_right</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- About -->
+    <section>
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-3" data-design-text-token="title-md">About</h2>
+      <div class="rounded-xl px-4 py-3.5 min-h-[56px] bg-light-surface-card dark:bg-dark-surface-card border border-light-border-subtle/60 dark:border-dark-border-subtle flex items-center justify-between gap-3">
+        <span class="flex items-center gap-3">
+          <span class="w-9 h-9 rounded-sm bg-light-card-pink dark:bg-dark-card-pink flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px] text-accent-pink">info</span>
+          </span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">App version</span>
+        </span>
+        <span class="font-body text-body-md tabular-nums text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-md">1.0.0</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Avatar Photo Bottom Sheet -->
+  <div id="avatar-sheet" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="avatar-sheet-title">
+    <div onclick="closeSheets()" class="sheet-scrim fixed inset-0 bg-black/40 opacity-0"></div>
+    <div class="sheet-panel fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] rounded-t-2xl bg-light-surface dark:bg-dark-surface-raised p-6 pb-8 translate-y-full">
+      <div class="w-10 h-1 rounded-full bg-light-border-subtle dark:bg-dark-border-subtle mx-auto mb-5"></div>
+      <h2 id="avatar-sheet-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface mb-4" data-design-text-token="title-lg">Profile Photo</h2>
+      <div class="flex flex-col gap-2.5">
+        <button type="button" onclick="choosePhoto()" class="pressable w-full min-h-[52px] px-4 rounded-xl bg-light-surface-card dark:bg-dark-surface-card flex items-center gap-3 text-left">
+          <span class="material-symbols-outlined text-[20px] text-primary dark:text-brand-purple">photo_library</span>
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Choose photo</span>
+        </button>
+        <button type="button" onclick="removePhoto()" class="pressable w-full min-h-[52px] px-4 rounded-xl bg-light-surface-card dark:bg-dark-surface-card flex items-center gap-3 text-left">
+          <span class="material-symbols-outlined text-[20px] text-red-500 dark:text-red-400">delete</span>
+          <span class="font-label text-label-lg text-red-500 dark:text-red-400" data-design-text-token="label-lg">Remove photo</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preferences Choice Bottom Sheet -->
+  <div id="pref-sheet" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="pref-sheet-title">
+    <div onclick="closeSheets()" class="sheet-scrim fixed inset-0 bg-black/40 opacity-0"></div>
+    <div class="sheet-panel fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] rounded-t-2xl bg-light-surface dark:bg-dark-surface-raised p-6 pb-8 translate-y-full">
+      <div class="w-10 h-1 rounded-full bg-light-border-subtle dark:bg-dark-border-subtle mx-auto mb-5"></div>
+      <h2 id="pref-sheet-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface mb-4" data-design-text-token="title-lg">Select Option</h2>
+      <div id="pref-sheet-options" class="flex flex-col gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Dialog -->
+  <div id="delete-dialog" class="fixed inset-0 z-50 hidden flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-labelledby="delete-dialog-title">
+    <div onclick="closeSheets()" class="sheet-scrim fixed inset-0 bg-black/40 opacity-0"></div>
+    <div class="sheet-panel relative z-10 w-full max-w-[340px] rounded-2xl bg-light-surface dark:bg-dark-surface-raised p-6 shadow-xl translate-y-4 opacity-0">
+      <h2 id="delete-dialog-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface mb-2" data-design-text-token="title-lg">Delete all data?</h2>
+      <p class="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted mb-5" data-design-text-token="body-md">This will permanently remove your notes, tasks, and preferences. This cannot be undone.</p>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" onclick="closeSheets()" class="pressable min-h-[48px] rounded-full bg-light-surface-card dark:bg-dark-surface-card font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Cancel</button>
+        <button type="button" onclick="confirmDeleteData()" class="pressable min-h-[48px] rounded-full bg-red-500 text-on-primary font-label text-label-lg" data-design-text-token="label-lg">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-light-nav-bg dark:bg-dark-surface-raised text-on-primary font-label text-label-md shadow-lg opacity-0 pointer-events-none transition-opacity duration-200" role="status" aria-live="polite">
+    Profile saved
+  </div>
+
+  <script data-stitch-original-script="3ad15a3247a7b9c0===../../images/avatar_jsnow.jpg|||c091bb7d8fd63479===../../images/avatar_collab_1.jpg|||226a070f1dd44de5===../../images/avatar_collab_3.jpg">
+    var avatarChoices = [
+      'https://lh3.googleusercontent.com/aida/ALJJyrDs6PO_Mvc5nlg_y93fDBYIoqZdjbvivArPpO0Q4AjKKGuGgTkSGm5RHZbYzgOjP66ZnIi0RXy31vmAhnUOGRDVZSezhSi3UZJ88AWr2FtXohToIZs8_cxA-Lai2ZeTb_9y-q1F6s9tjrqKBF38-aQyeaDvf3s0tffIOTKa1vyQBSINm8OcElcWx0Mv4wkNIaZ7E1P0ZF5wMvxIPXdhYAxP8jF-yXYRGgvQcGNKfKhLLpZ-IW75',
+      'https://lh3.googleusercontent.com/aida/ALJJyrAw_75MuD78wCQ7aAHeVGTb84m-w8nwQQTEo8Gkr52SsMcYYLQ6fG_Cx0RcnSDnE0Y1kFF7pXcbmGC0AtzF4xjk--bRTWAfMjg82EVWK0hJKQKoZlC4OBMQDR4GqDDjCilp88LfSCXseNqus8mNDZmNMOC1u69qFfHy9guGk5NZpfJlMm2TOIwCWp9fPXfIg9kYpftVv9Iw9I3simVHhmPi-OABuufPZu3lR1sNHSScVyBLJyVnBBXu',
+      'https://lh3.googleusercontent.com/aida/ALJJyrDJTQun-b90l-Zq-FfTFQO931FaDDRbiaTTYnOF2owCgP5kN6WATYA-jZ1NPZsxB34V0riR2HCjtYrKyy3UEoFf8pz2smSGx0int9EuhvJ7sAlXSupGjDCieYXzGWaFbpZTfwC9cVIgHn6ZLYq-3cHnsoRoTRYg1mwRdx77hSd-NohWOmJQA7hHAPscv6cmeRe9Y4eMqK2tcrilxtDz9CM9GR7tqTsn5tCsh2vLMzxSJBNrhwL8YaVjhg'
+    ];
+    var avatarIdx = 0;
+
+    function updateDescCount() {
+      var ta = document.getElementById('profile-desc');
+      document.getElementById('desc-counter').textContent = ta.value.length + '/100';
+    }
+    function keepFieldVisible(el) {
+      setTimeout(function() {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    }
+    function saveProfile() {
+      try {
+        localStorage.setItem('sway_name', document.getElementById('profile-name').value);
+        localStorage.setItem('sway_desc', document.getElementById('profile-desc').value);
+      } catch (e) {}
+      showToast('Profile saved');
+    }
+
+    function setThemeMode(mode) {
+      var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', isDark);
+      try {
+        localStorage.setItem('evernote_theme_mode', mode);
+        localStorage.setItem('evernote_theme', isDark ? 'dark' : 'light');
+      } catch (e) {}
+      syncThemeSelector(mode);
+    }
+
+    function syncThemeSelector(mode) {
+      var idx = mode === 'light' ? 1 : mode === 'dark' ? 2 : 0;
+      var slider = document.getElementById('theme-slider');
+      if (slider) slider.style.transform = 'translateX(' + (idx * 69) + 'px)';
+      document.querySelectorAll('[data-theme-opt]').forEach(function(btn) {
+        var active = btn.getAttribute('data-theme-opt') === mode;
+        btn.classList.toggle('text-light-on-surface', active);
+        btn.classList.toggle('dark:text-dark-on-surface', active);
+        btn.classList.toggle('font-semibold', active);
+        btn.classList.toggle('text-light-on-surface-muted', !active);
+        btn.classList.toggle('dark:text-dark-on-surface-muted', !active);
+      });
+    }
+
+    function openSheet(id) {
+      var sheet = document.getElementById(id);
+      if (!sheet) return;
+      sheet.classList.remove('hidden');
+      var scrim = sheet.querySelector('.sheet-scrim');
+      var panel = sheet.querySelector('.sheet-panel');
+      requestAnimationFrame(function() {
+        scrim.classList.remove('opacity-0');
+        panel.classList.remove('translate-y-full', 'translate-y-4', 'opacity-0');
+      });
+    }
+    function closeSheets() {
+      document.querySelectorAll('[role="dialog"]').forEach(function(sheet) {
+        if (sheet.classList.contains('hidden')) return;
+        var scrim = sheet.querySelector('.sheet-scrim');
+        var panel = sheet.querySelector('.sheet-panel');
+        scrim.classList.add('opacity-0');
+        if (sheet.id === 'delete-dialog') {
+          panel.classList.add('translate-y-4', 'opacity-0');
+        } else {
+          panel.classList.add('translate-y-full');
+        }
+        setTimeout(function() { sheet.classList.add('hidden'); }, 240);
+      });
+    }
+    function openAvatarSheet() { openSheet('avatar-sheet'); }
+    function openDeleteDialog() { openSheet('delete-dialog'); }
+
+    function choosePhoto() {
+      avatarIdx = (avatarIdx + 1) % avatarChoices.length;
+      var img = document.getElementById('profile-avatar-img');
+      var initials = document.getElementById('profile-avatar-initials');
+      img.src = avatarChoices[avatarIdx];
+      img.classList.remove('hidden');
+      initials.classList.add('hidden');
+      initials.classList.remove('flex');
+      closeSheets();
+      showToast('Photo updated');
+    }
+    function removePhoto() {
+      var img = document.getElementById('profile-avatar-img');
+      var initials = document.getElementById('profile-avatar-initials');
+      img.classList.add('hidden');
+      initials.classList.remove('hidden');
+      initials.classList.add('flex');
+      closeSheets();
+      showToast('Photo removed');
+    }
+
+    var prefConfigs = {
+      week: { title: 'Week starts on', targetId: 'pref-week-val', options: ['Monday', 'Sunday', 'Saturday'] },
+      time: { title: 'Time format', targetId: 'pref-time-val', options: ['12-hour', '24-hour'] },
+      start: { title: 'Start screen', targetId: 'pref-start-val', options: ['Create', 'Notes', 'Goals', 'Tasks', 'Calendar'] }
+    };
+    function openPrefSheet(key) {
+      var cfg = prefConfigs[key];
+      if (!cfg) return;
+      document.getElementById('pref-sheet-title').textContent = cfg.title;
+      var current = document.getElementById(cfg.targetId).textContent;
+      var container = document.getElementById('pref-sheet-options');
+      container.innerHTML = '';
+      cfg.options.forEach(function(opt) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        var isSelected = opt === current;
+        btn.className = 'pressable w-full min-h-[52px] px-4 rounded-xl flex items-center justify-between text-left ' +
+          (isSelected ? 'bg-light-card-lavender dark:bg-dark-card-lavender text-primary dark:text-brand-purple font-semibold' : 'bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface dark:text-dark-on-surface');
+        btn.innerHTML = '<span class="font-label text-label-lg">' + opt + '</span>' + (isSelected ? '<span class="material-symbols-outlined text-[20px]">check</span>' : '');
+        btn.onclick = function() {
+          document.getElementById(cfg.targetId).textContent = opt;
+          closeSheets();
+        };
+        container.appendChild(btn);
+      });
+      openSheet('pref-sheet');
+    }
+
+    function confirmDeleteData() {
+      try { localStorage.clear(); } catch (e) {}
+      closeSheets();
+      showToast('All data deleted');
+    }
+
+    var toastTimer;
+    function showToast(msg) {
+      var el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { el.classList.add('opacity-0'); }, 1800);
+    }
+
+    // Back gesture support (swipe right from left edge or Escape)
+    var touchStartX = 0;
+    document.addEventListener('touchstart', function(e) {
+      if (e.touches && e.touches.length) touchStartX = e.touches[0].clientX;
+    }, { passive: true });
+    document.addEventListener('touchend', function(e) {
+      if (touchStartX < 40 && e.changedTouches && e.changedTouches.length) {
+        if (e.changedTouches[0].clientX - touchStartX > 65 && window.history.length > 1) {
+          window.history.back();
+        }
+      }
+    }, { passive: true });
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        var openModal = Array.from(document.querySelectorAll('[role="dialog"]')).some(function(s) { return !s.classList.contains('hidden'); });
+        if (openModal) closeSheets();
+        else if (window.history.length > 1) window.history.back();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', function() {
+      syncThemeSelector(window.__initialThemeMode || 'light');
+      updateDescCount();
+    });
+  </script>
+
+
+</body></html>

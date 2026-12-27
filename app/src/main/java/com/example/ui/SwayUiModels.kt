@@ -73,6 +73,7 @@ data class DisplayCalendarDay(
     val dayLetter: String,
     val dayNumber: String,
     val testTag: String,
+    val isToday: Boolean = false,
 )
 
 @Immutable
@@ -121,8 +122,8 @@ data class DisplaySearchEvent(
 data class AppChromeState(
     val isReady: Boolean = false,
     val settings: UserSettings = UserSettings(),
+    val effectiveIs24Hour: Boolean = false,
     val sortOrder: SortOrder = SortOrder.NEWEST,
-    val hasSampleData: Boolean = false,
     val todayStartMillis: Long = 0L,
     val selectedCalendarDayMillis: Long = 0L,
 )
@@ -162,6 +163,7 @@ data class GoalsUiState(
     val goalsPreview: List<GoalEntity> = emptyList(),
     val hasGoals: Boolean = false,
     val streakDays: Int = 0,
+    val weekDayLetters: List<String> = listOf("M", "T", "W", "T", "F", "S", "S"),
     val weekStreakChecks: List<Boolean> = List(7) { false },
     val achievements: AchievementState = AchievementState(false, false, false, 0, 0),
 )
@@ -183,6 +185,7 @@ data class TasksUiState(
 @Immutable
 data class CalendarUiState(
     val selectedDayMillis: Long = 0L,
+    val todayDayMillis: Long = 0L,
     val selectedDateLabel: String = "",
     val dateStripDays: List<DisplayCalendarDay> = emptyList(),
     val timelineItems: List<DisplayTimelineItem> = emptyList(),

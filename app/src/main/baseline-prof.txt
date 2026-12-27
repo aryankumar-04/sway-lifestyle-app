@@ -1,4 +1,4 @@
-# Baseline Profile rules for Sway (startup, navigation, lists, sheets, data layer)
+# Baseline Profile rules for Sway (startup, tab swipes, scrolling, Settings, sheets, data layer)
 # Package: com.example
 
 # App startup & MainActivity
@@ -6,15 +6,19 @@ HSPLcom/example/MainActivity;-><init>()V
 HSPLcom/example/MainActivity;->onCreate(Landroid/os/Bundle;)V
 HSPLcom/example/MainActivity;->requestHighRefreshRateIfStuckAt60Hz()V
 
-# Root Compose app shell & navigation
+# Root Compose app shell, pager swiping & bottom navigation
 HSPLcom/example/ui/SwayAppKt;->SwayApp**(**)**
 HSPLcom/example/ui/components/SwayBottomNavKt;->SwayFloatingBottomNav**(**)**
-PLcom/example/ui/components/SwayTab;-><clinit>()V
+PLcom/example/ui/components/SwayTab;-><clinit>()
+HSPLandroidx/compose/foundation/pager/PagerKt;->HorizontalPager**(**)**
+HSPLandroidx/compose/foundation/pager/PagerState**->**(**)**
+HSPLandroidx/compose/foundation/pager/PagerStateKt;->rememberPagerState**(**)**
 
-# Theme & motion helpers
+# Theme, color helpers & motion helpers
 HSPLcom/example/ui/theme/ThemeKt;->SwayTheme**(**)**
+HSPLcom/example/ui/theme/SwayColorUtilsKt;->**(**)**
 HSPLcom/example/ui/theme/SwayMotion;->**(**)**
-PLcom/example/ui/theme/TypeKt;-><clinit>()V
+PLcom/example/ui/theme/TypeKt;-><clinit>()
 
 # ViewModel & off-main-thread pipeline
 HSPLcom/example/ui/SwayViewModel;-><init>(Landroid/app/Application;)V
@@ -24,6 +28,9 @@ HSPLcom/example/data/SwayPreferences**->**(**)**
 HSPLcom/example/data/SwayRepository**->**(**)**
 HSPLcom/example/data/SwayStats**->**(**)**
 HSPLcom/example/data/DateUtils**->**(**)**
+PLcom/example/data/AvatarImageStore**->**(**)**
+PLcom/example/data/SwayBackupManager**->**(**)**
+PLcom/example/data/SwayProfileDraft**->**(**)**
 
 # Core tab screens & lists
 HSPLcom/example/ui/screens/CreateScreenKt;->**(**)**
@@ -32,10 +39,14 @@ HSPLcom/example/ui/screens/GoalsScreenKt;->**(**)**
 HSPLcom/example/ui/screens/TasksScreenKt;->**(**)**
 HSPLcom/example/ui/screens/CalendarScreenKt;->**(**)**
 
-# Shared GPU components
+# Shared GPU components & color picker
 HSPLcom/example/ui/components/SwayComponentsKt;->**(**)**
+PLcom/example/ui/components/ColorPickerSheetKt;->**(**)**
 
-# Sheets, overlays, search, and editors
+# Settings, photo editor, onboarding, sheets, search, and editors
+HSPLcom/example/ui/screens/SettingsScreenKt;->**(**)**
+PLcom/example/ui/screens/PhotoCropEditorScreenKt;->**(**)**
+PLcom/example/ui/screens/PhotoCropMath**->**(**)**
 PLcom/example/ui/screens/OnboardingScreenKt;->**(**)**
 PLcom/example/ui/screens/SearchAndListsKt;->**(**)**
 PLcom/example/ui/screens/SwaySheetsKt;->**(**)**

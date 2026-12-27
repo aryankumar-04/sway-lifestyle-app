@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,9 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -45,13 +51,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
+import com.example.data.PROFILE_NAME_MAX_LENGTH
 import com.example.ui.components.SwayPrimaryButton
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
+import kotlinx.coroutines.delay
 
 @Composable
 fun OnboardingScreen(
@@ -66,8 +75,30 @@ fun OnboardingScreen(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val dismissOnScroll = rememberDismissKeyboardOnLargeScroll(imeVisible = imeVisible)
+    val scrollState = rememberScrollState()
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var name by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf(false) }
+    var nameFieldFocused by remember { mutableStateOf(false) }
+    var nameFieldSize by remember { mutableStateOf(IntSize.Zero) }
+    val bottomInsetPx = with(density) { contentPadding.calculateBottomPadding().roundToPx() }
+    val keyboardClearancePx = with(density) { 24.dp.toPx() }
+
+    LaunchedEffect(nameFieldFocused, imeVisible, bottomInsetPx, nameFieldSize) {
+        if (nameFieldFocused && imeVisible && nameFieldSize.height > 0) {
+            delay(80L)
+            bringIntoViewRequester.bringIntoView(
+                Rect(
+                    left = 0f,
+                    top = 0f,
+                    right = nameFieldSize.width.toFloat(),
+                    bottom = nameFieldSize.height.toFloat() + keyboardClearancePx,
+                ),
+            )
+        } else if (!imeVisible && scrollState.value > 0) {
+            scrollState.animateScrollTo(0)
+        }
+    }
 
     BackHandler(enabled = imeVisible) {
         focusManager.clearFocus()
@@ -112,7 +143,7 @@ fun OnboardingScreen(
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .nestedScroll(dismissOnScroll)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -158,7 +189,7 @@ fun OnboardingScreen(
                 )
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it.take(40) },
+                    onValueChange = { name = it.take(PROFILE_NAME_MAX_LENGTH) },
                     placeholder = {
                         Text(
                             text = stringResource(R.string.welcome_name_placeholder),
@@ -175,10 +206,6 @@ fun OnboardingScreen(
                         onDone = {
                             focusManager.clearFocus()
                             keyboard?.hide()
-                            if (name.isNotBlank() && !submitted) {
-                                submitted = true
-                                onComplete(name)
-                            }
                         },
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -189,6 +216,9 @@ fun OnboardingScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onSizeChanged { nameFieldSize = it }
+                        .onFocusChanged { nameFieldFocused = it.isFocused }
+                        .bringIntoViewRequester(bringIntoViewRequester)
                         .testTag("onboarding_name_input"),
                 )
             }

@@ -1,42 +1,61 @@
 package com.example.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,7 +63,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -54,8 +77,12 @@ import com.example.data.DateUtils
 import com.example.data.EventEntity
 import com.example.data.GoalEntity
 import com.example.data.NoteEntity
+import com.example.data.PendingAvatarMode
+import com.example.data.StartScreen
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
+import com.example.ui.components.LocalSwayAvatar
+import com.example.ui.components.SwayAvatarData
 import com.example.ui.components.SwayFab
 import com.example.ui.components.SwayFloatingBottomNav
 import com.example.ui.components.SwayTab
@@ -70,13 +97,15 @@ import com.example.ui.screens.GoalsScreen
 import com.example.ui.screens.NoteEditorScreen
 import com.example.ui.screens.NotesScreen
 import com.example.ui.screens.OnboardingScreen
-import com.example.ui.screens.ProfileSettingsSheet
+import com.example.ui.screens.PhotoCropEditorScreen
 import com.example.ui.screens.QuickCreateSheet
 import com.example.ui.screens.SearchOverlayScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SortOptionsSheet
 import com.example.ui.screens.TaskEditorScreen
 import com.example.ui.screens.TasksScreen
 import com.example.ui.theme.SwayMotion
+import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.rememberNavClickGuard
 
@@ -91,10 +120,18 @@ private sealed interface ActiveOverlay {
 }
 
 private enum class ActiveSheet {
-    PROFILE, QUICK_CREATE, SORT, FOCUS_TIME
+    QUICK_CREATE, SORT, FOCUS_TIME
 }
 
-private val FAB_TABS = setOf(SwayTab.NOTES, SwayTab.TASKS, SwayTab.CALENDAR)
+private fun StartScreen.toSwayTab(): SwayTab = when (this) {
+    StartScreen.CREATE -> SwayTab.CREATE
+    StartScreen.NOTES -> SwayTab.NOTES
+    StartScreen.GOALS -> SwayTab.GOALS
+    StartScreen.TASKS -> SwayTab.TASKS
+    StartScreen.CALENDAR -> SwayTab.CALENDAR
+}
+
+private val FAB_TABS = setOf(SwayTab.NOTES, SwayTab.GOALS, SwayTab.TASKS, SwayTab.CALENDAR)
 
 private val ActiveOverlaySaver = listSaver<ActiveOverlay?, String>(
     save = { ov ->
@@ -248,14 +285,31 @@ private val ActiveOverlaySaver = listSaver<ActiveOverlay?, String>(
 @Composable
 fun SwayApp(
     viewModel: SwayViewModel = viewModel(),
+    onFirstContentReady: () -> Unit = {},
     onDarkThemeChanged: (Boolean) -> Unit = {},
 ) {
     val chromeState by viewModel.chromeState.collectAsStateWithLifecycle()
+    val isStartupTimedOut by viewModel.isStartupTimedOut.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     val isDark = when (chromeState.settings.themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
+    }
+
+    if (chromeState.isReady || isStartupTimedOut) {
+        SideEffect { onFirstContentReady() }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshTodayIfNeeded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(isDark) {
@@ -275,7 +329,59 @@ fun SwayApp(
         }
 
         var selectedTabName by rememberSaveable { mutableStateOf(SwayTab.CREATE.name) }
-        val selectedTab = remember(selectedTabName) { SwayTab.valueOf(selectedTabName) }
+        var appliedInitialStartTab by rememberSaveable { mutableStateOf(false) }
+        var showSettings by rememberSaveable { mutableStateOf(false) }
+        var pendingAvatarModeName by rememberSaveable { mutableStateOf(PendingAvatarMode.KEEP.name) }
+        var pendingAvatarTempPath by rememberSaveable { mutableStateOf<String?>(null) }
+        val pendingAvatarMode = remember(pendingAvatarModeName) {
+            PendingAvatarMode.entries.firstOrNull { it.name == pendingAvatarModeName } ?: PendingAvatarMode.KEEP
+        }
+        var pendingCropPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
+
+        val pagerScope = rememberCoroutineScope()
+        val reduceMotion = SwayTheme.reduceMotion
+        val initialTab = remember { SwayTab.entries.firstOrNull { it.name == selectedTabName } ?: SwayTab.CREATE }
+        val pagerState = rememberPagerState(
+            initialPage = initialTab.ordinal,
+            pageCount = { SwayTab.entries.size },
+        )
+
+        LaunchedEffect(chromeState.isReady, chromeState.settings.hasCompletedOnboarding) {
+            if (!appliedInitialStartTab && chromeState.isReady) {
+                if (chromeState.settings.hasCompletedOnboarding) {
+                    val targetTab = chromeState.settings.startScreen.toSwayTab()
+                    selectedTabName = targetTab.name
+                    pagerState.scrollToPage(targetTab.ordinal)
+                }
+                appliedInitialStartTab = true
+            }
+        }
+
+        // Keep saveable tab name synced whenever the pager settles on a new page
+        LaunchedEffect(pagerState.currentPage) {
+            val currentTab = SwayTab.entries[pagerState.currentPage]
+            if (selectedTabName != currentTab.name) {
+                selectedTabName = currentTab.name
+            }
+        }
+
+        val animateToTab: (SwayTab) -> Unit = remember(pagerState, pagerScope, reduceMotion) {
+            { tab ->
+                selectedTabName = tab.name
+                pagerScope.launch {
+                    if (reduceMotion) {
+                        pagerState.scrollToPage(tab.ordinal)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = tab.ordinal,
+                            animationSpec = tween(durationMillis = SwayMotion.TAB_TRANSITION_MS.coerceAtLeast(300), easing = FastOutSlowInEasing),
+                        )
+                    }
+                }
+            }
+        }
+
+        val selectedTab = SwayTab.entries[pagerState.currentPage]
         var activeOverlay by rememberSaveable(stateSaver = ActiveOverlaySaver) { mutableStateOf(null) }
         var activeSheetName by rememberSaveable { mutableStateOf<String?>(null) }
         val activeSheet = remember(activeSheetName) {
@@ -283,6 +389,13 @@ fun SwayApp(
         }
         val setActiveSheet: (ActiveSheet?) -> Unit = remember {
             { sheet -> activeSheetName = sheet?.name }
+        }
+
+        val avatarData = remember(chromeState.settings.avatarPath, chromeState.settings.initials) {
+            SwayAvatarData(
+                photoPath = chromeState.settings.avatarPath,
+                initials = chromeState.settings.initials,
+            )
         }
 
         // Per-tab scroll positions preserved across tab switches
@@ -314,16 +427,20 @@ fun SwayApp(
             }
         }
 
-        // System back: hide keyboard -> close sheet -> close overlay -> return to Create tab
-        BackHandler(enabled = imeVisible || activeSheet != null || activeOverlay != null || selectedTab != SwayTab.CREATE) {
+        // System back: hide keyboard -> close sheet -> close overlay -> close settings -> return to Create tab
+        BackHandler(
+            enabled = imeVisible || activeSheet != null || activeOverlay != null || showSettings || pendingCropPhotoUri != null || selectedTab != SwayTab.CREATE,
+        ) {
             when {
                 imeVisible -> {
                     focusManager.clearFocus()
                     keyboard?.hide()
                 }
+                pendingCropPhotoUri != null -> pendingCropPhotoUri = null
                 activeSheet != null -> setActiveSheet(null)
                 activeOverlay != null -> activeOverlay = null
-                selectedTab != SwayTab.CREATE -> selectedTabName = SwayTab.CREATE.name
+                showSettings -> showSettings = false
+                selectedTab != SwayTab.CREATE -> animateToTab(SwayTab.CREATE)
             }
         }
 
@@ -413,7 +530,17 @@ fun SwayApp(
             }
         }
 
-        val openProfileSheet = remember(navGuard) { { navGuard.run { setActiveSheet(ActiveSheet.PROFILE) } } }
+        val openSettings = remember(navGuard) {
+            {
+                navGuard.run {
+                    if (!showSettings) {
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                        showSettings = true
+                    }
+                }
+            }
+        }
         val openSearchOverlay = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.Search } } }
         val openSortSheet = remember(navGuard) { { navGuard.run { setActiveSheet(ActiveSheet.SORT) } } }
         val openFocusSheet = remember(navGuard) { { navGuard.run { setActiveSheet(ActiveSheet.FOCUS_TIME) } } }
@@ -421,6 +548,9 @@ fun SwayApp(
         val openAllGoals = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.AllGoals } } }
         val showComingSoon = remember(viewModel) { { viewModel.showComingSoon() } }
 
+        val bottomChromeVisible = activeOverlay == null && !showSettings && pendingCropPhotoUri == null && chromeState.settings.hasCompletedOnboarding && !imeVisible
+
+        CompositionLocalProvider(LocalSwayAvatar provides avatarData) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = colors.surface,
@@ -430,7 +560,7 @@ fun SwayApp(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .padding(
-                            bottom = if (activeOverlay == null && chromeState.settings.hasCompletedOnboarding && !imeVisible) 88.dp else 16.dp,
+                            bottom = if (bottomChromeVisible) 88.dp else 16.dp,
                             start = 16.dp,
                             end = 16.dp,
                         ),
@@ -455,7 +585,25 @@ fun SwayApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(colors.surface),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp),
+                            color = if (colors.isDark) colors.brandPurple else colors.primary,
+                            strokeWidth = 3.dp,
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.loading_placeholder),
+                            style = SwayTextStyles.bodyMd,
+                            color = colors.onSurfaceMuted,
+                        )
+                    }
+                }
             } else if (!chromeState.settings.hasCompletedOnboarding) {
                 OnboardingScreen(
                     contentPadding = innerPadding,
@@ -463,24 +611,27 @@ fun SwayApp(
                     onComplete = viewModel::completeOnboarding,
                 )
             } else {
-                val reduceMotion = SwayTheme.reduceMotion
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Main 5-tab content (each tab collects only its own StateFlow slice)
-                    AnimatedContent(
-                        targetState = selectedTab,
-                        transitionSpec = {
-                            fadeIn(SwayMotion.fadeSpec(reduceMotion, SwayMotion.TAB_TRANSITION_MS)) togetherWith
-                                fadeOut(SwayMotion.fadeSpec(reduceMotion, SwayMotion.TAB_TRANSITION_MS))
-                        },
-                        label = "sway_tab_transition",
-                    ) { tab ->
-                        when (tab) {
+                    // Main 5-tab HorizontalPager keeping all 5 tabs composed for instant, stutter-free swiping
+                    val allowTabSwipe = activeOverlay == null &&
+                        !showSettings &&
+                        activeSheet == null &&
+                        pendingCropPhotoUri == null &&
+                        !imeVisible
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = 4,
+                        userScrollEnabled = allowTabSwipe,
+                        key = { page -> SwayTab.entries[page].route },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                        when (SwayTab.entries[page]) {
                             SwayTab.CREATE -> {
                                 val createState by viewModel.createUiState.collectAsStateWithLifecycle()
                                 CreateScreen(
                                     uiState = createState,
                                     listState = createListState,
-                                    onProfileClick = openProfileSheet,
+                                    onProfileClick = openSettings,
                                     onSearchClick = openSearchOverlay,
                                     onNotificationsClick = showComingSoon,
                                     onNewNote = { openNewNote("", "", "Personal", "", "lavender") },
@@ -504,7 +655,7 @@ fun SwayApp(
                                 NotesScreen(
                                     uiState = notesState,
                                     listState = notesListState,
-                                    onProfileClick = openProfileSheet,
+                                    onProfileClick = openSettings,
                                     onSearchClick = openSearchOverlay,
                                     onMoreClick = openSortSheet,
                                     onFilterClick = viewModel::selectNoteFilter,
@@ -520,7 +671,7 @@ fun SwayApp(
                                 GoalsScreen(
                                     uiState = goalsState,
                                     listState = goalsListState,
-                                    onProfileClick = openProfileSheet,
+                                    onProfileClick = openSettings,
                                     onSearchClick = openSearchOverlay,
                                     onInviteClick = showComingSoon,
                                     onPeriodClick = viewModel::selectGoalPeriod,
@@ -528,7 +679,7 @@ fun SwayApp(
                                     onSeeAllGoals = openAllGoals,
                                     onAddGoal = openNewGoal,
                                     onFocusCardClick = openFocusSheet,
-                                    onDateJumpClick = { navGuard.run { selectedTabName = SwayTab.CALENDAR.name } },
+                                    onDateJumpClick = { navGuard.run { animateToTab(SwayTab.CALENDAR) } },
                                     contentPadding = innerPadding,
                                 )
                             }
@@ -538,7 +689,7 @@ fun SwayApp(
                                 TasksScreen(
                                     uiState = tasksState,
                                     listState = tasksListState,
-                                    onProfileClick = openProfileSheet,
+                                    onProfileClick = openSettings,
                                     onSearchClick = openSearchOverlay,
                                     onMoreClick = openSortSheet,
                                     onFilterClick = viewModel::selectTaskFilter,
@@ -554,7 +705,7 @@ fun SwayApp(
                                 CalendarScreen(
                                     uiState = calendarState,
                                     listState = calendarListState,
-                                    onProfileClick = openProfileSheet,
+                                    onProfileClick = openSettings,
                                     onMoreClick = openSortSheet,
                                     onSelectDay = viewModel::selectCalendarDay,
                                     onEventClick = { event -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
@@ -566,13 +717,18 @@ fun SwayApp(
                         }
                     }
 
-                    // Contextual FAB above bottom navigation (hidden while keyboard is open)
-                    if (activeOverlay == null && !imeVisible && selectedTab in FAB_TABS) {
+                    // Contextual FAB above bottom navigation (hidden on Settings, editors, crop editor, and keyboard)
+                    if (activeOverlay == null && !showSettings && pendingCropPhotoUri == null && !imeVisible && selectedTab in FAB_TABS) {
                         val (fabIcon, fabCd, fabAction) = when (selectedTab) {
                             SwayTab.NOTES -> Triple(
                                 Icons.AutoMirrored.Rounded.NoteAdd,
                                 stringResource(R.string.cd_add_note),
                                 { openNewNote("", "", "Personal", "", "lavender") },
+                            )
+                            SwayTab.GOALS -> Triple(
+                                Icons.Rounded.Add,
+                                stringResource(R.string.cd_add_goal),
+                                openNewGoal,
                             )
                             SwayTab.TASKS -> Triple(
                                 Icons.Rounded.Add,
@@ -605,19 +761,18 @@ fun SwayApp(
                         }
                     }
 
-                    // Floating bottom navigation bar (hidden while keyboard is open)
-                    if (activeOverlay == null && !imeVisible) {
+                    // Floating bottom navigation bar (hidden on Settings, overlays, crop editor, and keyboard)
+                    if (activeOverlay == null && !showSettings && pendingCropPhotoUri == null && !imeVisible) {
                         SwayFloatingBottomNav(
                             selectedTab = selectedTab,
                             onTabClick = { tab ->
-                                navGuard.run {
-                                    if (tab == SwayTab.CREATE && selectedTab == SwayTab.CREATE) {
-                                        setActiveSheet(ActiveSheet.QUICK_CREATE)
-                                    } else {
-                                        selectedTabName = tab.name
-                                    }
+                                if (tab == SwayTab.CREATE && selectedTab == SwayTab.CREATE) {
+                                    navGuard.run { setActiveSheet(ActiveSheet.QUICK_CREATE) }
+                                } else {
+                                    animateToTab(tab)
                                 }
                             },
+                            onTabDragSelect = animateToTab,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = innerPadding.calculateBottomPadding() + 14.dp),
@@ -629,6 +784,80 @@ fun SwayApp(
                         top = innerPadding.calculateTopPadding(),
                         bottom = innerPadding.calculateBottomPadding(),
                     )
+
+                    // Full-screen Settings destination (300ms slide + fade above tabs so scroll state is kept)
+                    val slideSpec = if (reduceMotion) {
+                        snap<IntOffset>()
+                    } else {
+                        tween(durationMillis = SwayMotion.SETTINGS_TRANSITION_MS, easing = FastOutSlowInEasing)
+                    }
+                    val fadeSpec = SwayMotion.fadeSpec<Float>(reduceMotion, SwayMotion.SETTINGS_TRANSITION_MS)
+                    AnimatedVisibility(
+                        visible = showSettings && activeOverlay == null && pendingCropPhotoUri == null,
+                        enter = slideInHorizontally(animationSpec = slideSpec) { width -> width / 6 } + fadeIn(animationSpec = fadeSpec),
+                        exit = slideOutHorizontally(animationSpec = slideSpec) { width -> width / 6 } + fadeOut(animationSpec = fadeSpec),
+                    ) {
+                        val pendingBackup by viewModel.pendingBackup.collectAsStateWithLifecycle()
+                        val isSettingsBusy by viewModel.isSettingsBusy.collectAsStateWithLifecycle()
+                        SettingsScreen(
+                            settings = chromeState.settings,
+                            effectiveIs24Hour = chromeState.effectiveIs24Hour,
+                            isBusy = isSettingsBusy,
+                            pendingBackup = pendingBackup,
+                            contentPadding = overlayPadding,
+                            imeVisible = imeVisible,
+                            pendingAvatarMode = pendingAvatarMode,
+                            pendingAvatarTempPath = pendingAvatarTempPath,
+                            onSaveProfile = { name, desc, tempPath, removeAvatar, onSuccess ->
+                                viewModel.saveProfile(
+                                    name = name,
+                                    description = desc,
+                                    pendingTempAvatarPath = tempPath,
+                                    removeAvatar = removeAvatar,
+                                    onSuccess = onSuccess,
+                                )
+                            },
+                            onStagePhotoUri = { uri ->
+                                pendingCropPhotoUri = uri.toString()
+                            },
+                            onStageRemovePhoto = {
+                                if (!pendingAvatarTempPath.isNullOrBlank()) {
+                                    viewModel.discardTempAvatar(pendingAvatarTempPath)
+                                    pendingAvatarTempPath = null
+                                }
+                                pendingAvatarModeName = PendingAvatarMode.REMOVE.name
+                            },
+                            onClearPendingPhoto = {
+                                if (!pendingAvatarTempPath.isNullOrBlank()) {
+                                    viewModel.discardTempAvatar(pendingAvatarTempPath)
+                                    pendingAvatarTempPath = null
+                                }
+                                pendingAvatarModeName = PendingAvatarMode.KEEP.name
+                            },
+                            onThemeChange = viewModel::updateThemeMode,
+                            onWeekStartChange = viewModel::updateWeekStartDay,
+                            onTimeFormatChange = viewModel::updateTimeFormatMode,
+                            onStartScreenChange = viewModel::updateStartScreen,
+                            onExportBackup = viewModel::exportBackupToUri,
+                            onImportBackupFile = viewModel::loadAndValidateBackup,
+                            onConfirmImportBackup = { viewModel.confirmImportBackup() },
+                            onDismissPendingBackup = viewModel::dismissPendingBackup,
+                            onDeleteAllData = {
+                                viewModel.deleteAllData {
+                                    pendingAvatarTempPath = null
+                                    pendingAvatarModeName = PendingAvatarMode.KEEP.name
+                                    pendingCropPhotoUri = null
+                                    showSettings = false
+                                    activeOverlay = null
+                                    setActiveSheet(null)
+                                    selectedTabName = SwayTab.CREATE.name
+                                    appliedInitialStartTab = false
+                                }
+                            },
+                            onBack = { showSettings = false },
+                        )
+                    }
+
                     when (val ov = activeOverlay) {
                         null -> Unit
                         ActiveOverlay.Search -> {
@@ -682,6 +911,7 @@ fun SwayApp(
                             isNew = ov.isNew,
                             contentPadding = overlayPadding,
                             imeVisible = imeVisible,
+                            is24Hour = chromeState.effectiveIs24Hour,
                             onSave = { task -> viewModel.saveTask(task) { activeOverlay = null } },
                             onDelete = { task ->
                                 viewModel.deleteTask(task)
@@ -694,6 +924,7 @@ fun SwayApp(
                             isNew = ov.isNew,
                             contentPadding = overlayPadding,
                             imeVisible = imeVisible,
+                            is24Hour = chromeState.effectiveIs24Hour,
                             onSave = { event ->
                                 viewModel.saveEvent(event) {
                                     viewModel.selectCalendarDay(DateUtils.startOfDayMillis(event.dateMillis))
@@ -719,6 +950,22 @@ fun SwayApp(
                             onBack = { activeOverlay = null },
                         )
                     }
+
+                    pendingCropPhotoUri?.let { rawUri ->
+                        PhotoCropEditorScreen(
+                            photoUri = remember(rawUri) { Uri.parse(rawUri) },
+                            contentPadding = overlayPadding,
+                            onCancel = { pendingCropPhotoUri = null },
+                            onDone = { tempPath ->
+                                if (!pendingAvatarTempPath.isNullOrBlank() && pendingAvatarTempPath != tempPath) {
+                                    viewModel.discardTempAvatar(pendingAvatarTempPath)
+                                }
+                                pendingAvatarTempPath = tempPath
+                                pendingAvatarModeName = PendingAvatarMode.SET_TEMP.name
+                                pendingCropPhotoUri = null
+                            },
+                        )
+                    }
                 }
             }
             }
@@ -727,15 +974,6 @@ fun SwayApp(
         // Modal Bottom Sheets
         when (activeSheet) {
             null -> Unit
-            ActiveSheet.PROFILE -> ProfileSettingsSheet(
-                userName = chromeState.settings.userName,
-                themeMode = chromeState.settings.themeMode,
-                hasSampleData = chromeState.hasSampleData,
-                onSaveName = viewModel::updateUserName,
-                onThemeChange = viewModel::updateThemeMode,
-                onClearSampleData = viewModel::clearSampleData,
-                onDismiss = { setActiveSheet(null) },
-            )
             ActiveSheet.QUICK_CREATE -> QuickCreateSheet(
                 onCreateNote = { openNewNote("", "", "Personal", "", "lavender") },
                 onCreateTask = openNewTask,
@@ -752,6 +990,7 @@ fun SwayApp(
                 onLogMinutes = viewModel::logFocusMinutes,
                 onDismiss = { setActiveSheet(null) },
             )
+        }
         }
     }
 }

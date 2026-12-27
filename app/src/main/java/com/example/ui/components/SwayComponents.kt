@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -56,15 +57,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
@@ -75,6 +77,7 @@ import com.example.ui.theme.GradYellow
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
+import java.io.File
 
 /** Instant GPU press scale feedback using shared interruptible spring token. */
 fun Modifier.swayPressScale(pressed: Boolean): Modifier = composed {
@@ -132,6 +135,88 @@ fun SwayCircleIconButton(
     }
 }
 
+@Immutable
+data class SwayAvatarData(
+    val photoPath: String? = null,
+    val initials: String = "S",
+)
+
+val LocalSwayAvatar = staticCompositionLocalOf { SwayAvatarData() }
+
+/** Circular user avatar showing the saved local photo or user initials in a lavender circle. */
+@Composable
+fun SwayUserAvatar(
+    size: Dp,
+    photoPath: String?,
+    initials: String,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    borderWidth: Dp = 1.dp,
+    borderColor: Color = SwayTheme.colors.borderSubtle,
+) {
+    val colors = SwayTheme.colors
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val sizePx = remember(density, size) { with(density) { size.roundToPx().coerceAtLeast(1) } }
+    var imageFailed by remember(photoPath) { mutableStateOf(false) }
+
+    val imageRequest = remember(context, photoPath, sizePx) {
+        photoPath?.takeIf { it.isNotBlank() }?.let { path ->
+            ImageRequest.Builder(context)
+                .data(File(path))
+                .size(sizePx)
+                .crossfade(false)
+                .build()
+        }
+    }
+
+    val initialsFontSize = remember(size) {
+        (size.value * 0.36f).coerceIn(13f, 36f).sp
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(colors.cardLavender)
+            .then(
+                if (borderWidth > 0.dp) {
+                    Modifier.border(borderWidth, borderColor, CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initials.ifBlank { "S" },
+            style = SwayTextStyles.titleMd.copy(
+                fontSize = initialsFontSize,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+            ),
+            color = if (colors.isDark) colors.brandPurple else colors.primary,
+            maxLines = 1,
+        )
+        if (imageRequest != null && !imageFailed) {
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onError = { imageFailed = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
 @Composable
 fun SwayAvatarButton(
     onClick: () -> Unit,
@@ -140,23 +225,9 @@ fun SwayAvatarButton(
     testTag: String = "profile_avatar_button",
 ) {
     val colors = SwayTheme.colors
-    val context = LocalContext.current
-    val density = LocalDensity.current
+    val avatar = LocalSwayAvatar.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_default_avatar)
-    } else {
-        null
-    }
-    val avatarSizePx = remember(density) { with(density) { 44.dp.roundToPx() } }
-    val avatarRequest = remember(context, avatarSizePx) {
-        ImageRequest.Builder(context)
-            .data(R.drawable.img_default_avatar)
-            .size(avatarSizePx)
-            .crossfade(false)
-            .build()
-    }
 
     Row(
         modifier = modifier
@@ -177,16 +248,11 @@ fun SwayAvatarButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AsyncImage(
-            model = avatarRequest,
+        SwayUserAvatar(
+            size = 44.dp,
+            photoPath = avatar.photoPath,
+            initials = avatar.initials,
             contentDescription = stringResource(R.string.cd_open_profile),
-            placeholder = previewPainter,
-            error = previewPainter,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .border(1.dp, colors.borderSubtle, CircleShape),
         )
         if (greetingText != null) {
             Text(
@@ -697,13 +763,8 @@ fun NoteCardWatermark(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
-    val alpha = if (colors.isDark) 0.11f else 0.16f
-    val drawColor = when (tintKey) {
-        "lavender" -> colors.brandPurple.copy(alpha = alpha)
-        "blue" -> colors.accentBlue.copy(alpha = alpha)
-        "yellow", "orange" -> colors.accentYellow.copy(alpha = alpha)
-        else -> colors.accentPink.copy(alpha = alpha)
-    }
+    val alpha = if (colors.isDark) 0.12f else 0.16f
+    val drawColor = colors.accentForKey(tintKey).copy(alpha = alpha)
 
     Spacer(
         modifier = modifier

@@ -63,14 +63,26 @@ data class SwayColors(
         SwayTint.NEUTRAL -> primary
     }
 
-    val brandGradient: Brush
-        get() = Brush.linearGradient(listOf(GradPurple, GradPink, GradYellow))
+    fun cardForKey(colorKey: String?): Color {
+        parseCustomColor(colorKey)?.let { return softCardBackground(it, isDark) }
+        return cardForTint(SwayTint.fromKey(colorKey))
+    }
 
-    val brandHorizontalGradient: Brush
-        get() = Brush.horizontalGradient(listOf(GradPurple, GradPink, GradYellow))
+    fun accentForKey(colorKey: String?): Color {
+        parseCustomColor(colorKey)?.let { return it }
+        return accentForTint(SwayTint.fromKey(colorKey))
+    }
 
-    val barVerticalGradient: Brush
-        get() = Brush.verticalGradient(listOf(GradPink, GradPurple))
+    fun onAccentForKey(colorKey: String?): Color {
+        parseCustomColor(colorKey)?.let { return contrastInkFor(it) }
+        return Color.White
+    }
+
+    val brandGradient: Brush = Brush.linearGradient(listOf(GradPurple, GradPink, GradYellow))
+
+    val brandHorizontalGradient: Brush = Brush.horizontalGradient(listOf(GradPurple, GradPink, GradYellow))
+
+    val barVerticalGradient: Brush = Brush.verticalGradient(listOf(GradPink, GradPurple))
 }
 
 val LightSwayColors = SwayColors(

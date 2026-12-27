@@ -75,14 +75,15 @@ object SwayStats {
         return streak
     }
 
-    /** Returns 7 booleans (Sun..Sat) indicating whether each day in the current week had a completed task. */
+    /** Returns 7 booleans ordered by [weekStartDay] indicating whether each day in the current week had a completed task. */
     fun computeWeekStreakChecks(
         completedDayStarts: Set<Long>,
         todayStartMillis: Long = DateUtils.startOfDayMillis(),
+        weekStartDay: WeekStartDay = WeekStartDay.SUNDAY,
     ): List<Boolean> {
-        val sunday = DateUtils.startOfWeekSunday(todayStartMillis)
+        val weekStart = DateUtils.startOfWeek(todayStartMillis, weekStartDay)
         return (0..6).map { offset ->
-            completedDayStarts.contains(DateUtils.addDays(sunday, offset))
+            completedDayStarts.contains(DateUtils.addDays(weekStart, offset))
         }
     }
 
@@ -110,19 +111,21 @@ object SwayStats {
         )
     }
 
-    /** Completed task counts grouped by Sun..Sat within the active period. */
+    /** Completed task counts grouped by [weekStartDay] within the current week. */
     fun computeWeeklyBarCounts(
         tasks: List<TaskEntity>,
         todayStartMillis: Long = DateUtils.startOfDayMillis(),
+        weekStartDay: WeekStartDay = WeekStartDay.SUNDAY,
     ): List<Pair<String, Int>> {
-        val sunday = DateUtils.startOfWeekSunday(todayStartMillis)
-        val labels = listOf("S", "M", "T", "W", "T", "F", "S")
+        val weekStart = DateUtils.startOfWeek(todayStartMillis, weekStartDay)
+        val weekEnd = DateUtils.addDays(weekStart, 7)
+        val labels = DateUtils.weekDayLetters(weekStartDay)
         val counts = IntArray(7)
         tasks.forEach { task ->
             if (task.isDone && task.completedAt != null) {
                 val day = DateUtils.startOfDayMillis(task.completedAt)
-                if (day >= sunday && day < DateUtils.addDays(sunday, 7)) {
-                    val idx = DateUtils.dayOfWeekIndexSundayFirst(day)
+                if (day >= weekStart && day < weekEnd) {
+                    val idx = DateUtils.dayOfWeekIndex(day, weekStartDay)
                     counts[idx]++
                 }
             }
@@ -130,11 +133,12 @@ object SwayStats {
         return labels.mapIndexed { idx, label -> label to counts[idx] }
     }
 
-    /** Focus duration bars for the last 7 days, today's blocks, or last 4 weeks depending on period. */
+    /** Focus duration bars for the current week, today's blocks, or current month depending on period. */
     fun computeFocusBars(
         sessions: List<FocusSessionEntity>,
         period: GoalPeriod,
         todayStartMillis: Long = DateUtils.startOfDayMillis(),
+        weekStartDay: WeekStartDay = WeekStartDay.SUNDAY,
     ): Pair<Int, List<Pair<String, Float>>> {
         return when (period) {
             GoalPeriod.DAILY -> {
@@ -151,14 +155,15 @@ object SwayStats {
                 total to labels.mapIndexed { idx, l -> l to (buckets[idx].toFloat() / max.toFloat()) }
             }
             GoalPeriod.WEEKLY -> {
-                val sunday = DateUtils.startOfWeekSunday(todayStartMillis)
-                val labels = listOf("S", "M", "T", "W", "T", "F", "S")
+                val weekStart = DateUtils.startOfWeek(todayStartMillis, weekStartDay)
+                val weekEnd = DateUtils.addDays(weekStart, 7)
+                val labels = DateUtils.weekDayLetters(weekStartDay)
                 val buckets = IntArray(7)
                 var total = 0
                 sessions.forEach { s ->
                     val day = DateUtils.startOfDayMillis(s.dateMillis)
-                    if (day >= sunday && day < DateUtils.addDays(sunday, 7)) {
-                        val idx = DateUtils.dayOfWeekIndexSundayFirst(day)
+                    if (day >= weekStart && day < weekEnd) {
+                        val idx = DateUtils.dayOfWeekIndex(day, weekStartDay)
                         buckets[idx] += s.durationMinutes
                         total += s.durationMinutes
                     }
@@ -191,10 +196,11 @@ object SwayStats {
         tasks: List<TaskEntity>,
         period: GoalPeriod,
         todayStartMillis: Long = DateUtils.startOfDayMillis(),
+        weekStartDay: WeekStartDay = WeekStartDay.SUNDAY,
     ): Triple<Int, Int, List<DayBucket>> {
         val windowStart = when (period) {
             GoalPeriod.DAILY -> todayStartMillis
-            GoalPeriod.WEEKLY -> DateUtils.startOfWeekSunday(todayStartMillis)
+            GoalPeriod.WEEKLY -> DateUtils.startOfWeek(todayStartMillis, weekStartDay)
             GoalPeriod.MONTHLY -> DateUtils.startOfMonth(todayStartMillis)
         }
         val windowEnd = when (period) {
@@ -212,13 +218,13 @@ object SwayStats {
 
         val completed = relevant.count { it.isDone }
         val total = relevant.size
-        val dayNames = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        val dayNames = DateUtils.weekDayShortNames(weekStartDay)
         val dayColors = listOf("pink", "blue", "yellow", "lavender", "pink", "blue", "yellow")
         val buckets = IntArray(7)
 
         relevant.filter { it.isDone }.forEach { t ->
             val ref = t.completedAt ?: t.dueDateMillis ?: t.updatedAt
-            val idx = DateUtils.dayOfWeekIndexSundayFirst(ref)
+            val idx = DateUtils.dayOfWeekIndex(ref, weekStartDay)
             buckets[idx]++
         }
 
@@ -244,7 +250,7 @@ object SwayStats {
                     timestamp = n.updatedAt,
                     type = ActivityType.NOTE,
                     entityId = n.id,
-                    colorKey = "pink",
+                    colorKey = n.colorKey,
                 ),
             )
         }
@@ -258,7 +264,7 @@ object SwayStats {
                     timestamp = t.updatedAt,
                     type = ActivityType.TASK,
                     entityId = t.id,
-                    colorKey = if (t.isDone) "lavender" else "blue",
+                    colorKey = t.colorKey,
                 ),
             )
         }
@@ -271,7 +277,7 @@ object SwayStats {
                     timestamp = e.updatedAt,
                     type = ActivityType.EVENT,
                     entityId = e.id,
-                    colorKey = "yellow",
+                    colorKey = e.colorKey,
                 ),
             )
         }

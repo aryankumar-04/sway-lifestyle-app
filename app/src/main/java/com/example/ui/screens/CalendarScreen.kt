@@ -181,9 +181,11 @@ fun CalendarScreen(
                         contentType = { "date_pill" },
                     ) { day ->
                         val isSelected = day.dayMillis == selectedDay
+                        val isToday = day.isToday || (uiState.todayDayMillis > 0L && day.dayMillis == uiState.todayDayMillis)
                         DateStripPill(
                             day = day,
                             selected = isSelected,
+                            isToday = isToday,
                             onClick = { onSelectDay(day.dayMillis) },
                         )
                     }
@@ -388,6 +390,7 @@ fun CalendarScreen(
 private fun DateStripPill(
     day: DisplayCalendarDay,
     selected: Boolean,
+    isToday: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = SwayTheme.colors
@@ -398,9 +401,10 @@ private fun DateStripPill(
     } else {
         colors.surfaceCard
     }
+    val todayOutlineColor = if (colors.isDark) colors.brandPurple else colors.primary
 
-    val borderMod = if (selected) {
-        Modifier.drawWithCache {
+    val borderMod = when {
+        selected -> Modifier.drawWithCache {
             val strokePx = 1.5.dp.toPx()
             val half = strokePx / 2f
             val corner = CornerRadius(size.width / 2f, size.width / 2f)
@@ -415,8 +419,8 @@ private fun DateStripPill(
                 )
             }
         }
-    } else {
-        Modifier
+        isToday -> Modifier.border(1.5.dp, todayOutlineColor, CircleShape)
+        else -> Modifier
     }
 
     Box(
@@ -483,9 +487,8 @@ private fun EventTimelineRow(
     onClick: () -> Unit,
 ) {
     val colors = SwayTheme.colors
-    val tint = SwayTint.fromKey(tintKey)
-    val cardBg = colors.cardForTint(tint)
-    val accent = colors.accentForTint(tint)
+    val cardBg = colors.cardForKey(tintKey)
+    val accent = colors.accentForKey(tintKey)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 

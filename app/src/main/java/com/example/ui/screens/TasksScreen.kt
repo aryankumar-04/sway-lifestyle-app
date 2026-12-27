@@ -315,8 +315,7 @@ private fun TaskCardItem(
 ) {
     val task = item.task
     val colors = SwayTheme.colors
-    val tint = SwayTint.fromKey(task.colorKey)
-    val cardBg = if (usePastelBackground) colors.cardForTint(tint) else colors.surfaceCard
+    val cardBg = if (usePastelBackground) colors.cardForKey(task.colorKey) else colors.surfaceCard
     val badgeColor = when {
         task.status == TaskStatus.IN_PROGRESS.key -> colors.accentBlue
         task.tag.contains("High", ignoreCase = true) -> colors.accentPink

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.animation.PathInterpolator
@@ -13,14 +14,25 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.ViewModelProvider
 import com.example.ui.SwayApp
+import com.example.ui.SwayViewModel
 
 class MainActivity : ComponentActivity() {
     private var lastAppliedDarkTheme: Boolean? = null
+    @Volatile
+    private var firstContentReady: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        val viewModel = ViewModelProvider(this)[SwayViewModel::class.java]
+        val splashStartMs = SystemClock.elapsedRealtime()
+        splashScreen.setKeepOnScreenCondition {
+            val elapsed = SystemClock.elapsedRealtime() - splashStartMs
+            elapsed < SwayViewModel.STARTUP_TIMEOUT_MS &&
+                !(viewModel.isStartupReady.value && firstContentReady)
+        }
         splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
             if (!areSystemAnimationsEnabled()) {
                 splashScreenViewProvider.remove()
@@ -43,6 +55,8 @@ class MainActivity : ComponentActivity() {
         requestHighRefreshRateIfStuckAt60Hz()
         setContent {
             SwayApp(
+                viewModel = viewModel,
+                onFirstContentReady = { firstContentReady = true },
                 onDarkThemeChanged = { isDark ->
                     if (lastAppliedDarkTheme == isDark) return@SwayApp
                     lastAppliedDarkTheme = isDark

@@ -542,9 +542,9 @@ private fun NoteCard(
 ) {
     val note = item.note
     val colors = SwayTheme.colors
-    val tint = SwayTint.fromKey(note.colorKey)
-    val cardBg = colors.cardForTint(tint)
-    val dateBadgeColor = colors.accentForTint(tint)
+    val cardBg = colors.cardForKey(note.colorKey)
+    val dateBadgeColor = colors.accentForKey(note.colorKey)
+    val dateBadgeInk = colors.onAccentForKey(note.colorKey)
     val tagBadgeColor = if (note.colorKey == "yellow") colors.accentOrange else colors.accentPink
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -594,6 +594,7 @@ private fun NoteCard(
                 SwayBadge(
                     text = item.dateBadgeText,
                     backgroundColor = dateBadgeColor,
+                    contentColor = dateBadgeInk,
                     leadingIcon = Icons.Rounded.CalendarToday,
                 )
                 if (note.tag.isNotBlank()) {

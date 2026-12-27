@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
  */
 object SwayMotion {
     const val TAB_TRANSITION_MS = 220
+    const val SETTINGS_TRANSITION_MS = 300
     const val PILL_TRANSITION_MS = 220
     const val FAB_ROTATE_MS = 220
     const val PROGRESS_ANIM_MS = 280

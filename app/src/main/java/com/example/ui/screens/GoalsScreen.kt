@@ -76,10 +76,6 @@ import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.SwayTint
 
-private val WEEK_DAY_LETTERS = listOf("S", "M", "T", "W", "T", "F", "S")
-private val LEFT_BUCKET_INDICES = listOf(6, 0, 1, 2)
-private val RIGHT_BUCKET_INDICES = listOf(3, 4, 5)
-
 fun goalIconForKey(key: String): ImageVector = when (key) {
     "school" -> Icons.Rounded.School
     "menu_book" -> Icons.AutoMirrored.Rounded.MenuBook
@@ -142,7 +138,7 @@ fun GoalsScreen(
                 start = 20.dp,
                 end = 20.dp,
                 top = contentPadding.calculateTopPadding() + 16.dp,
-                bottom = contentPadding.calculateBottomPadding() + 128.dp,
+                bottom = contentPadding.calculateBottomPadding() + 156.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
@@ -364,8 +360,8 @@ fun GoalsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     val buckets = uiState.periodDayBuckets
-                    val left = remember(buckets) { LEFT_BUCKET_INDICES.mapNotNull { buckets.getOrNull(it) } }
-                    val right = remember(buckets) { RIGHT_BUCKET_INDICES.mapNotNull { buckets.getOrNull(it) } }
+                    val left = remember(buckets) { buckets.take(4) }
+                    val right = remember(buckets) { buckets.drop(4) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -486,7 +482,7 @@ fun GoalsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        WEEK_DAY_LETTERS.forEachIndexed { idx, letter ->
+                        uiState.weekDayLetters.forEachIndexed { idx, letter ->
                             val checked = uiState.weekStreakChecks.getOrElse(idx) { false }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -627,8 +623,10 @@ fun GoalRowCard(
 ) {
     val colors = SwayTheme.colors
     val tint = SwayTint.fromKey(goal.colorKey)
-    val iconColor = colors.accentForTint(tint)
-    val iconBg = if (tint == SwayTint.LAVENDER) {
+    val isCustom = com.example.ui.theme.isCustomColorKey(goal.colorKey)
+    val cardBg = colors.cardForKey(goal.colorKey)
+    val iconColor = colors.accentForKey(goal.colorKey)
+    val iconBg = if (isCustom || tint == SwayTint.LAVENDER) {
         if (colors.isDark) colors.surfaceRaised else colors.surface
     } else {
         colors.cardForTint(tint)
@@ -642,7 +640,7 @@ fun GoalRowCard(
             .fillMaxWidth()
             .swayPressScale(pressed)
             .clip(RoundedCornerShape(24.dp))
-            .background(colors.cardLavender)
+            .background(cardBg)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),

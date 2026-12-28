@@ -63,6 +63,7 @@ private data class RawData(
     val events: List<EventEntity> = emptyList(),
     val goals: List<GoalEntity> = emptyList(),
     val focusSessions: List<FocusSessionEntity> = emptyList(),
+    val isLoaded: Boolean = false,
 )
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -122,7 +123,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         repository.goalsFlow,
         repository.focusSessionsFlow,
     ) { notes, tasks, events, goals, focus ->
-        RawData(notes, tasks, events, goals, focus)
+        RawData(notes, tasks, events, goals, focus, isLoaded = true)
     }.flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
@@ -196,7 +197,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         rawDataFlow,
         allActivity,
         _todayStartMillis,
-    ) { (_, settings), data, activity, today ->
+    ) { (ready, settings), data, activity, today ->
         var stepsDone = 0
         if (settings.userName.isNotBlank()) stepsDone++
         if (data.notes.any { !it.isSample }) stepsDone++
@@ -205,6 +206,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         if (data.events.isNotEmpty()) stepsDone++
         val progress = (stepsDone.toFloat() / 5f).coerceIn(0f, 1f)
         CreateUiState(
+            isLoaded = ready && data.isLoaded,
             userName = settings.userName.ifBlank { "Friend" },
             todayDateLabel = "Today ${DateUtils.formatFullDate(today)}",
             dailyTipIndex = DateUtils.dayOfMonth(today),
@@ -475,37 +477,15 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     init {
-        // Preload preferences, all 5 Room tables, and avatar before lifting the splash screen.
+        // Wait for theme, profile, and initial Home state before lifting the splash screen.
+        // Pre-decode avatar strictly after startup ready so image work never blocks first frame.
         viewModelScope.launch {
+            var avatarPath: String? = null
             try {
                 val loaded = withTimeoutOrNull(STARTUP_TIMEOUT_MS) {
-                    val settings = repository.settingsFlow.first()
-                    combine(
-                        repository.notesFlow,
-                        repository.tasksFlow,
-                        repository.eventsFlow,
-                        repository.goalsFlow,
-                        repository.focusSessionsFlow,
-                    ) { notes, tasks, events, goals, focus ->
-                        RawData(notes, tasks, events, goals, focus)
-                    }.flowOn(Dispatchers.IO).first()
-                    chromeState.first { it.isReady }
-                    withContext(Dispatchers.IO) {
-                        val avatarPath = settings.avatarPath
-                        if (!avatarPath.isNullOrBlank()) {
-                            val file = File(avatarPath)
-                            if (file.isFile) {
-                                runCatching {
-                                    Coil.imageLoader(appContext).execute(
-                                        ImageRequest.Builder(appContext)
-                                            .data(file)
-                                            .size(192)
-                                            .build(),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    val chrome = chromeState.first { it.isReady }
+                    createUiState.first { it.isLoaded }
+                    avatarPath = chrome.settings.avatarPath
                     true
                 }
                 if (loaded == null) {
@@ -514,13 +494,29 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _isStartupReady.value = true
             }
+            val pathToWarm = avatarPath
+            if (!pathToWarm.isNullOrBlank()) {
+                withContext(Dispatchers.IO) {
+                    val file = File(pathToWarm)
+                    if (file.isFile) {
+                        runCatching {
+                            Coil.imageLoader(appContext).execute(
+                                ImageRequest.Builder(appContext)
+                                    .data(file)
+                                    .size(192)
+                                    .build(),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
     private val debouncedSearchQuery = _searchQuery
-        .debounce(SwayMotion.SEARCH_DEBOUNCE_MS)
         .map { it.trim().lowercase() }
         .distinctUntilChanged()
+        .debounce { q -> if (q.isEmpty()) 0L else SwayMotion.SEARCH_DEBOUNCE_MS }
 
     val searchUiState: StateFlow<SearchUiState> = combine(
         rawDataFlow,
@@ -551,6 +547,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         }.map { ev -> DisplaySearchEvent(ev, DateUtils.formatShortDate(ev.dateMillis)) }
 
         SearchUiState(
+            isSearching = false,
+            settledQuery = q,
             matchingNotes = matchingNotes,
             matchingTasks = matchingTasks,
             matchingEvents = matchingEvents,

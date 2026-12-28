@@ -231,6 +231,8 @@ fun OnboardingScreen(
                 onClick = {
                     if (!submitted) {
                         submitted = true
+                        focusManager.clearFocus()
+                        keyboard?.hide()
                         onComplete(name)
                     }
                 },

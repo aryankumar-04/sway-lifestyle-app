@@ -97,6 +97,8 @@ fun SearchOverlayScreen(
 
     // Local text field state keeps keystroke feedback instantaneous while ViewModel debounces filtering by 300ms
     var localQuery by rememberSaveable { mutableStateOf(query) }
+    val normalizedLocalQuery = localQuery.trim().lowercase()
+    val isSearchPending = searchState.isSearching || searchState.settledQuery != normalizedLocalQuery
     val matchingNotes = searchState.matchingNotes
     val matchingTasks = searchState.matchingTasks
     val matchingEvents = searchState.matchingEvents
@@ -177,7 +179,7 @@ fun SearchOverlayScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (matchingNotes.isEmpty() && matchingTasks.isEmpty() && matchingEvents.isEmpty()) {
+                if (!isSearchPending && matchingNotes.isEmpty() && matchingTasks.isEmpty() && matchingEvents.isEmpty()) {
                     item(key = "search_empty", contentType = "empty_card") {
                         SwayEmptyCard(
                             icon = Icons.Rounded.Search,

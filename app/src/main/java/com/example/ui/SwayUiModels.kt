@@ -130,6 +130,7 @@ data class AppChromeState(
 
 @Immutable
 data class CreateUiState(
+    val isLoaded: Boolean = false,
     val userName: String = "",
     val todayDateLabel: String = "",
     val dailyTipIndex: Int = 0,
@@ -198,6 +199,8 @@ data class CalendarUiState(
 
 @Immutable
 data class SearchUiState(
+    val isSearching: Boolean = true,
+    val settledQuery: String = "",
     val matchingNotes: List<NoteEntity> = emptyList(),
     val matchingTasks: List<TaskEntity> = emptyList(),
     val matchingEvents: List<DisplaySearchEvent> = emptyList(),

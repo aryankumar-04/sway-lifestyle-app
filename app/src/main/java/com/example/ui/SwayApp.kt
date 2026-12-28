@@ -291,6 +291,7 @@ fun SwayApp(
     onDarkThemeChanged: (Boolean) -> Unit = {},
 ) {
     val chromeState by viewModel.chromeState.collectAsStateWithLifecycle()
+    val createState by viewModel.createUiState.collectAsStateWithLifecycle()
     val isStartupTimedOut by viewModel.isStartupTimedOut.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     val isDark = when (chromeState.settings.themeMode) {
@@ -299,7 +300,7 @@ fun SwayApp(
         ThemeMode.DARK -> true
     }
 
-    if (chromeState.isReady || isStartupTimedOut) {
+    if ((chromeState.isReady && createState.isLoaded) || isStartupTimedOut) {
         SideEffect { onFirstContentReady() }
     }
 
@@ -359,11 +360,11 @@ fun SwayApp(
             }
         }
 
-        // Keep saveable tab name synced whenever the pager settles on a new page
-        LaunchedEffect(pagerState.currentPage) {
-            val currentTab = SwayTab.entries[pagerState.currentPage]
-            if (selectedTabName != currentTab.name) {
-                selectedTabName = currentTab.name
+        // Keep saveable tab name synced whenever the pager targets a new page
+        LaunchedEffect(pagerState.targetPage) {
+            val targetTab = SwayTab.entries[pagerState.targetPage]
+            if (selectedTabName != targetTab.name) {
+                selectedTabName = targetTab.name
             }
         }
 
@@ -376,14 +377,14 @@ fun SwayApp(
                     } else {
                         pagerState.animateScrollToPage(
                             page = tab.ordinal,
-                            animationSpec = tween(durationMillis = SwayMotion.TAB_TRANSITION_MS.coerceAtLeast(300), easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = SwayMotion.TAB_TRANSITION_MS, easing = FastOutSlowInEasing),
                         )
                     }
                 }
             }
         }
 
-        val selectedTab = SwayTab.entries[pagerState.currentPage]
+        val selectedTab = SwayTab.entries[pagerState.targetPage]
         var activeOverlay by rememberSaveable(stateSaver = ActiveOverlaySaver) { mutableStateOf(null) }
         var activeSheetName by rememberSaveable { mutableStateOf<String?>(null) }
         val activeSheet = remember(activeSheetName) {
@@ -584,6 +585,8 @@ fun SwayApp(
                     .fillMaxSize()
                     .consumeWindowInsets(innerPadding),
             ) {
+            val createReadyForHome = createState.isLoaded &&
+                (chromeState.settings.userName.isBlank() || createState.userName == chromeState.settings.userName.trim())
             if (!chromeState.isReady) {
                 Box(
                     modifier = Modifier
@@ -608,7 +611,7 @@ fun SwayApp(
                         )
                     }
                 }
-            } else if (!chromeState.settings.hasCompletedOnboarding) {
+            } else if (!chromeState.settings.hasCompletedOnboarding || !createReadyForHome) {
                 OnboardingScreen(
                     contentPadding = innerPadding,
                     imeVisible = imeVisible,
@@ -631,7 +634,6 @@ fun SwayApp(
                     ) { page ->
                         when (SwayTab.entries[page]) {
                             SwayTab.CREATE -> {
-                                val createState by viewModel.createUiState.collectAsStateWithLifecycle()
                                 CreateScreen(
                                     uiState = createState,
                                     listState = createListState,

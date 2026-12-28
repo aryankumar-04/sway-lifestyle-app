@@ -31,8 +31,8 @@ class SwayRepository(
     }
 
     suspend fun completeOnboarding(name: String) = withContext(Dispatchers.IO) {
-        preferences.completeOnboarding(name)
         ensureSampleDataSeeded()
+        preferences.completeOnboarding(name)
     }
 
     suspend fun saveProfile(name: String, description: String) = withContext(Dispatchers.IO) {

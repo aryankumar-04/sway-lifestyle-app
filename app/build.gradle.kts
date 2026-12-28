@@ -58,10 +58,23 @@ android {
     }
     create("localRelease") {
       initWith(getByName("release"))
+      applicationIdSuffix = ".perf"
       isDebuggable = false
       isMinifyEnabled = true
       isShrinkResources = true
       matchingFallbacks += listOf("release")
+      signingConfig = signingConfigs.getByName("debug")
+    }
+    create("benchmark") {
+      initWith(getByName("localRelease"))
+      matchingFallbacks += listOf("localRelease", "release")
+      signingConfig = signingConfigs.getByName("debug")
+    }
+    create("nonMinifiedBenchmark") {
+      initWith(getByName("benchmark"))
+      isMinifyEnabled = false
+      isShrinkResources = false
+      matchingFallbacks += listOf("benchmark", "localRelease", "release")
       signingConfig = signingConfigs.getByName("debug")
     }
   }

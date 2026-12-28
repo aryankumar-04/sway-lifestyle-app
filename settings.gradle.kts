@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "Sway"
 
 include(":app")
+include(":benchmark")

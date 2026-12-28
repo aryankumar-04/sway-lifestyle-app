@@ -1,7 +1,14 @@
 package com.example.ui
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
@@ -34,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -42,6 +50,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -49,22 +58,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -83,17 +94,19 @@ import com.example.data.PendingAvatarMode
 import com.example.data.StartScreen
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
+import com.example.notifications.SwayAlarmScheduler
 import com.example.ui.components.LocalSwayAvatar
 import com.example.ui.components.SwayAvatarData
 import com.example.ui.components.SwayFab
 import com.example.ui.components.SwayFloatingBottomNav
 import com.example.ui.components.SwayTab
-import com.example.ui.screens.AddFocusTimeSheet
 import com.example.ui.screens.AllActivityScreen
 import com.example.ui.screens.AllGoalsScreen
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.CreateScreen
 import com.example.ui.screens.EventEditorScreen
+import com.example.ui.screens.FocusTimeSheet
+import com.example.ui.screens.GoalDetailsScreen
 import com.example.ui.screens.GoalEditorScreen
 import com.example.ui.screens.GoalsScreen
 import com.example.ui.screens.NoteEditorScreen
@@ -106,15 +119,24 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SortOptionsSheet
 import com.example.ui.screens.TaskEditorScreen
 import com.example.ui.screens.TasksScreen
+import com.example.ui.screens.UpcomingEventsScreen
+import com.example.ui.screens.UpcomingRemindersScreen
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.rememberNavClickGuard
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 private sealed interface ActiveOverlay {
     data object Search : ActiveOverlay
     data object AllActivity : ActiveOverlay
     data object AllGoals : ActiveOverlay
+    data object UpcomingEvents : ActiveOverlay
+    data object UpcomingReminders : ActiveOverlay
+    data class GoalDetails(val goalId: Long) : ActiveOverlay
     data class EditNote(val note: NoteEntity, val isNew: Boolean) : ActiveOverlay
     data class EditTask(val task: TaskEntity, val isNew: Boolean) : ActiveOverlay
     data class EditEvent(val event: EventEntity, val isNew: Boolean) : ActiveOverlay
@@ -122,7 +144,7 @@ private sealed interface ActiveOverlay {
 }
 
 private enum class ActiveSheet {
-    QUICK_CREATE, SORT, FOCUS_TIME
+    QUICK_CREATE, SORT_NOTES, SORT_TASKS, SORT_GOALS, SORT_CALENDAR, FOCUS_TIME
 }
 
 private fun StartScreen.toSwayTab(): SwayTab = when (this) {
@@ -135,164 +157,21 @@ private fun StartScreen.toSwayTab(): SwayTab = when (this) {
 
 private val FAB_TABS = setOf(SwayTab.NOTES, SwayTab.GOALS, SwayTab.TASKS, SwayTab.CALENDAR)
 
-private val ActiveOverlaySaver = listSaver<ActiveOverlay?, String>(
-    save = { ov ->
-        when (ov) {
-            null -> emptyList()
-            ActiveOverlay.Search -> listOf("search")
-            ActiveOverlay.AllActivity -> listOf("all_activity")
-            ActiveOverlay.AllGoals -> listOf("all_goals")
-            is ActiveOverlay.EditNote -> listOf(
-                "note",
-                ov.isNew.toString(),
-                ov.note.id.toString(),
-                ov.note.title,
-                ov.note.body,
-                ov.note.notebook,
-                ov.note.tag,
-                ov.note.colorKey,
-                ov.note.isPinned.toString(),
-                ov.note.isShortcut.toString(),
-                ov.note.isSample.toString(),
-                ov.note.createdAt.toString(),
-                ov.note.updatedAt.toString(),
-            )
-            is ActiveOverlay.EditTask -> listOf(
-                "task",
-                ov.isNew.toString(),
-                ov.task.id.toString(),
-                ov.task.title,
-                ov.task.dueDateMillis?.toString().orEmpty(),
-                ov.task.dueTimeMinutes?.toString().orEmpty(),
-                ov.task.status,
-                ov.task.tag,
-                ov.task.colorKey,
-                ov.task.completedAt?.toString().orEmpty(),
-                ov.task.isSample.toString(),
-                ov.task.createdAt.toString(),
-                ov.task.updatedAt.toString(),
-            )
-            is ActiveOverlay.EditEvent -> listOf(
-                "event",
-                ov.isNew.toString(),
-                ov.event.id.toString(),
-                ov.event.title,
-                ov.event.dateMillis.toString(),
-                ov.event.startMinutes.toString(),
-                ov.event.endMinutes.toString(),
-                ov.event.isBreak.toString(),
-                ov.event.isFocusBlock.toString(),
-                ov.event.colorKey,
-                ov.event.notes,
-                ov.event.isSample.toString(),
-                ov.event.createdAt.toString(),
-                ov.event.updatedAt.toString(),
-            )
-            is ActiveOverlay.EditGoal -> listOf(
-                "goal",
-                ov.isNew.toString(),
-                ov.goal.id.toString(),
-                ov.goal.title,
-                ov.goal.iconKey,
-                ov.goal.colorKey,
-                ov.goal.currentCount.toString(),
-                ov.goal.targetCount.toString(),
-                ov.goal.isSample.toString(),
-                ov.goal.createdAt.toString(),
-                ov.goal.updatedAt.toString(),
-            )
-        }
-    },
-    restore = { list ->
-        when (list.firstOrNull()) {
-            "search" -> ActiveOverlay.Search
-            "all_activity" -> ActiveOverlay.AllActivity
-            "all_goals" -> ActiveOverlay.AllGoals
-            "note" -> if (list.size >= 13) {
-                ActiveOverlay.EditNote(
-                    note = NoteEntity(
-                        id = list[2].toLongOrNull() ?: 0L,
-                        title = list[3],
-                        body = list[4],
-                        notebook = list[5],
-                        tag = list[6],
-                        colorKey = list[7],
-                        isPinned = list[8].toBooleanStrictOrNull() ?: false,
-                        isShortcut = list[9].toBooleanStrictOrNull() ?: false,
-                        isSample = list[10].toBooleanStrictOrNull() ?: false,
-                        createdAt = list[11].toLongOrNull() ?: System.currentTimeMillis(),
-                        updatedAt = list[12].toLongOrNull() ?: System.currentTimeMillis(),
-                    ),
-                    isNew = list[1].toBooleanStrictOrNull() ?: true,
-                )
-            } else null
-            "task" -> if (list.size >= 13) {
-                ActiveOverlay.EditTask(
-                    task = TaskEntity(
-                        id = list[2].toLongOrNull() ?: 0L,
-                        title = list[3],
-                        dueDateMillis = list[4].toLongOrNull(),
-                        dueTimeMinutes = list[5].toIntOrNull(),
-                        status = list[6],
-                        tag = list[7],
-                        colorKey = list[8],
-                        completedAt = list[9].toLongOrNull(),
-                        isSample = list[10].toBooleanStrictOrNull() ?: false,
-                        createdAt = list[11].toLongOrNull() ?: System.currentTimeMillis(),
-                        updatedAt = list[12].toLongOrNull() ?: System.currentTimeMillis(),
-                    ),
-                    isNew = list[1].toBooleanStrictOrNull() ?: true,
-                )
-            } else null
-            "event" -> if (list.size >= 14) {
-                ActiveOverlay.EditEvent(
-                    event = EventEntity(
-                        id = list[2].toLongOrNull() ?: 0L,
-                        title = list[3],
-                        dateMillis = list[4].toLongOrNull() ?: DateUtils.startOfDayMillis(),
-                        startMinutes = list[5].toIntOrNull() ?: (10 * 60),
-                        endMinutes = list[6].toIntOrNull() ?: (11 * 60),
-                        isBreak = list[7].toBooleanStrictOrNull() ?: false,
-                        isFocusBlock = list[8].toBooleanStrictOrNull() ?: false,
-                        colorKey = list[9],
-                        notes = list[10],
-                        isSample = list[11].toBooleanStrictOrNull() ?: false,
-                        createdAt = list[12].toLongOrNull() ?: System.currentTimeMillis(),
-                        updatedAt = list[13].toLongOrNull() ?: System.currentTimeMillis(),
-                    ),
-                    isNew = list[1].toBooleanStrictOrNull() ?: true,
-                )
-            } else null
-            "goal" -> if (list.size >= 11) {
-                ActiveOverlay.EditGoal(
-                    goal = GoalEntity(
-                        id = list[2].toLongOrNull() ?: 0L,
-                        title = list[3],
-                        iconKey = list[4],
-                        colorKey = list[5],
-                        currentCount = list[6].toIntOrNull() ?: 0,
-                        targetCount = list[7].toIntOrNull() ?: 10,
-                        isSample = list[8].toBooleanStrictOrNull() ?: false,
-                        createdAt = list[9].toLongOrNull() ?: System.currentTimeMillis(),
-                        updatedAt = list[10].toLongOrNull() ?: System.currentTimeMillis(),
-                    ),
-                    isNew = list[1].toBooleanStrictOrNull() ?: true,
-                )
-            } else null
-            else -> null
-        }
-    },
-)
-
 @Composable
 fun SwayApp(
     viewModel: SwayViewModel = viewModel(),
+    deepLinkFlow: StateFlow<NotificationDeepLink?> = remember { MutableStateFlow(null) },
+    onDeepLinkHandled: () -> Unit = {},
     onFirstContentReady: () -> Unit = {},
     onDarkThemeChanged: (Boolean) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val chromeState by viewModel.chromeState.collectAsStateWithLifecycle()
     val createState by viewModel.createUiState.collectAsStateWithLifecycle()
     val isStartupTimedOut by viewModel.isStartupTimedOut.collectAsStateWithLifecycle()
+    val showExactAlarmDialog by viewModel.showExactAlarmDialog.collectAsStateWithLifecycle()
+    val deepLink by deepLinkFlow.collectAsStateWithLifecycle()
+
     val systemDark = isSystemInDarkTheme()
     val isDark = when (chromeState.settings.themeMode) {
         ThemeMode.SYSTEM -> systemDark
@@ -319,6 +198,23 @@ fun SwayApp(
         onDarkThemeChanged(isDark)
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            viewModel.showMessage("Notifications are disabled; reminders won't alert")
+        }
+    }
+    val requestNotificationPermission: () -> Unit = remember(context, notificationPermissionLauncher) {
+        {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !SwayAlarmScheduler.hasNotificationPermission(context)
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     SwayTheme(darkTheme = isDark) {
         val colors = SwayTheme.colors
         val snackbarHostState = remember { SnackbarHostState() }
@@ -341,6 +237,9 @@ fun SwayApp(
         }
         var pendingCropPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
 
+        var notesSubRoute by remember { mutableStateOf<NotesSubRoute>(NotesSubRoute.Root) }
+        var notesBackProgress by remember { mutableFloatStateOf(0f) }
+
         val pagerScope = rememberCoroutineScope()
         val reduceMotion = SwayTheme.reduceMotion
         val initialTab = remember { SwayTab.entries.firstOrNull { it.name == selectedTabName } ?: SwayTab.CREATE }
@@ -360,7 +259,6 @@ fun SwayApp(
             }
         }
 
-        // Keep saveable tab name synced whenever the pager targets a new page
         LaunchedEffect(pagerState.targetPage) {
             val targetTab = SwayTab.entries[pagerState.targetPage]
             if (selectedTabName != targetTab.name) {
@@ -385,13 +283,39 @@ fun SwayApp(
         }
 
         val selectedTab = SwayTab.entries[pagerState.targetPage]
-        var activeOverlay by rememberSaveable(stateSaver = ActiveOverlaySaver) { mutableStateOf(null) }
+        var activeOverlay by remember { mutableStateOf<ActiveOverlay?>(null) }
         var activeSheetName by rememberSaveable { mutableStateOf<String?>(null) }
         val activeSheet = remember(activeSheetName) {
             activeSheetName?.let { name -> ActiveSheet.entries.firstOrNull { it.name == name } }
         }
         val setActiveSheet: (ActiveSheet?) -> Unit = remember {
             { sheet -> activeSheetName = sheet?.name }
+        }
+
+        // Handle notification deep links (task / event / goal / focus timer)
+        LaunchedEffect(deepLink, chromeState.isReady, createState.isLoaded) {
+            val link = deepLink ?: return@LaunchedEffect
+            if (!chromeState.isReady || !createState.isLoaded) return@LaunchedEffect
+            when (link.type) {
+                SwayAlarmScheduler.TARGET_TASK -> viewModel.findTaskById(link.id)?.let {
+                    animateToTab(SwayTab.TASKS)
+                    activeOverlay = ActiveOverlay.EditTask(it, isNew = false)
+                }
+                SwayAlarmScheduler.TARGET_EVENT -> viewModel.findEventById(link.id)?.let {
+                    animateToTab(SwayTab.CALENDAR)
+                    viewModel.selectCalendarDay(DateUtils.startOfDayMillis(it.dateMillis))
+                    activeOverlay = ActiveOverlay.EditEvent(it, isNew = false)
+                }
+                SwayAlarmScheduler.TARGET_GOAL -> viewModel.findGoalById(link.id)?.let {
+                    animateToTab(SwayTab.GOALS)
+                    activeOverlay = ActiveOverlay.GoalDetails(it.id)
+                }
+                SwayAlarmScheduler.TARGET_FOCUS -> {
+                    animateToTab(SwayTab.GOALS)
+                    setActiveSheet(ActiveSheet.FOCUS_TIME)
+                }
+            }
+            onDeepLinkHandled()
         }
 
         val avatarData = remember(chromeState.settings.avatarPath, chromeState.settings.initials) {
@@ -401,7 +325,6 @@ fun SwayApp(
             )
         }
 
-        // Per-tab scroll positions preserved across tab switches
         val createListState = rememberLazyListState()
         val notesListState = rememberLazyListState()
         val goalsListState = rememberLazyListState()
@@ -430,9 +353,33 @@ fun SwayApp(
             }
         }
 
-        // System back: hide keyboard -> close sheet -> close overlay -> close settings -> return to Create tab
+        // Predictive back inside Notes sub-screens (smooth slight scale while swiping back).
+        val insideNotesSub = selectedTab == SwayTab.NOTES &&
+            notesSubRoute != NotesSubRoute.Root &&
+            activeOverlay == null &&
+            !showSettings &&
+            activeSheet == null &&
+            !imeVisible
+
+        PredictiveBackHandler(enabled = insideNotesSub) { progress ->
+            try {
+                progress.collect { event ->
+                    notesBackProgress = event.progress
+                }
+                notesBackProgress = 0f
+                notesSubRoute = if (notesSubRoute is NotesSubRoute.TagNotes) {
+                    NotesSubRoute.Tags
+                } else {
+                    NotesSubRoute.Root
+                }
+            } catch (_: CancellationException) {
+                notesBackProgress = 0f
+            }
+        }
+
+        // System back handler for everything else
         BackHandler(
-            enabled = imeVisible || activeSheet != null || activeOverlay != null || showSettings || pendingCropPhotoUri != null || selectedTab != SwayTab.CREATE,
+            enabled = !insideNotesSub && (imeVisible || activeSheet != null || activeOverlay != null || showSettings || pendingCropPhotoUri != null || selectedTab != SwayTab.CREATE),
         ) {
             when {
                 imeVisible -> {
@@ -471,7 +418,7 @@ fun SwayApp(
                         task = TaskEntity(
                             title = "",
                             dueDateMillis = chromeState.todayStartMillis,
-                            dueTimeMinutes = 10 * 60,
+                            dueTimeMinutes = null,
                             tag = "Medium",
                             colorKey = "lavender",
                         ),
@@ -498,7 +445,7 @@ fun SwayApp(
             }
         }
 
-        val openNewGoal = remember(navGuard) {
+        val openNewGoal = remember(navGuard, chromeState.todayStartMillis) {
             {
                 navGuard.run {
                     activeOverlay = ActiveOverlay.EditGoal(
@@ -508,6 +455,8 @@ fun SwayApp(
                             colorKey = "lavender",
                             currentCount = 0,
                             targetCount = 10,
+                            targetAmount = 10.0,
+                            startDateMillis = chromeState.todayStartMillis,
                         ),
                         isNew = true,
                     )
@@ -545,458 +494,619 @@ fun SwayApp(
             }
         }
         val openSearchOverlay = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.Search } } }
-        val openSortSheet = remember(navGuard) { { navGuard.run { setActiveSheet(ActiveSheet.SORT) } } }
         val openFocusSheet = remember(navGuard) { { navGuard.run { setActiveSheet(ActiveSheet.FOCUS_TIME) } } }
         val openAllActivity = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.AllActivity } } }
         val openAllGoals = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.AllGoals } } }
+        val openUpcomingEvents = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.UpcomingEvents } } }
+        val openReminders = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.UpcomingReminders } } }
         val showComingSoon = remember(viewModel) { { viewModel.showComingSoon() } }
 
         val bottomChromeVisible = activeOverlay == null && !showSettings && pendingCropPhotoUri == null && chromeState.settings.hasCompletedOnboarding && !imeVisible
 
+        if (showExactAlarmDialog) {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissExactAlarmDialog,
+                containerColor = colors.surfaceRaised,
+                title = { Text("Exact alarm permission", style = SwayTextStyles.titleLg, color = colors.onSurface) },
+                text = {
+                    Text(
+                        "Exact alarms are turned off for Sway. Reminders will still work using approximate timing unless you enable Alarms & reminders in system settings.",
+                        style = SwayTextStyles.bodyMd,
+                        color = colors.onSurfaceMuted,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.dismissExactAlarmDialog()
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                            data = Uri.parse("package:${context.packageName}")
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                    ) { Text("Open Settings", color = colors.primary, fontWeight = FontWeight.SemiBold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::dismissExactAlarmDialog) {
+                        Text("Use approximate", color = colors.onSurfaceMuted)
+                    }
+                },
+            )
+        }
+
         CompositionLocalProvider(LocalSwayAvatar provides avatarData) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { testTagsAsResourceId = true },
-            containerColor = colors.surface,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = {
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier
-                        .padding(
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { testTagsAsResourceId = true },
+                containerColor = colors.surface,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.padding(
                             bottom = if (bottomChromeVisible) 88.dp else 16.dp,
                             start = 16.dp,
                             end = 16.dp,
                         ),
-                ) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = colors.navBg,
-                        contentColor = Color.White,
-                        actionColor = colors.brandPurple,
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .consumeWindowInsets(innerPadding),
-            ) {
-            val createReadyForHome = createState.isLoaded &&
-                (chromeState.settings.userName.isBlank() || createState.userName == chromeState.settings.userName.trim())
-            if (!chromeState.isReady) {
+                    ) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = colors.navBg,
+                            contentColor = Color.White,
+                            actionColor = colors.brandPurple,
+                        )
+                    }
+                },
+            ) { innerPadding ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(colors.surface),
-                    contentAlignment = Alignment.Center,
+                        .consumeWindowInsets(innerPadding),
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(32.dp),
-                            color = if (colors.isDark) colors.brandPurple else colors.primary,
-                            strokeWidth = 3.dp,
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.loading_placeholder),
-                            style = SwayTextStyles.bodyMd,
-                            color = colors.onSurfaceMuted,
-                        )
-                    }
-                }
-            } else if (!chromeState.settings.hasCompletedOnboarding || !createReadyForHome) {
-                OnboardingScreen(
-                    contentPadding = innerPadding,
-                    imeVisible = imeVisible,
-                    onComplete = viewModel::completeOnboarding,
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Main 5-tab HorizontalPager keeping all 5 tabs composed for instant, stutter-free swiping
-                    val allowTabSwipe = activeOverlay == null &&
-                        !showSettings &&
-                        activeSheet == null &&
-                        pendingCropPhotoUri == null &&
-                        !imeVisible
-                    HorizontalPager(
-                        state = pagerState,
-                        beyondViewportPageCount = 4,
-                        userScrollEnabled = allowTabSwipe,
-                        key = { page -> SwayTab.entries[page].route },
-                        modifier = Modifier.fillMaxSize(),
-                    ) { page ->
-                        when (SwayTab.entries[page]) {
-                            SwayTab.CREATE -> {
-                                CreateScreen(
-                                    uiState = createState,
-                                    listState = createListState,
-                                    onProfileClick = openSettings,
-                                    onSearchClick = openSearchOverlay,
-                                    onNotificationsClick = showComingSoon,
-                                    onNewNote = { openNewNote("", "", "Personal", "", "lavender") },
-                                    onNewTask = openNewTask,
-                                    onNewNotebookNote = { openNewNote("", "", "Work", "Notebook", "pink") },
-                                    onNewEvent = openNewEvent,
-                                    onComingSoon = showComingSoon,
-                                    onSaveQuickIdea = viewModel::saveQuickIdea,
-                                    onActivityClick = openActivity,
-                                    onSeeAllActivity = openAllActivity,
-                                    onTemplateClick = { t ->
-                                        openNewNote(t.title, t.body, t.notebook, t.tag, t.colorKey)
-                                    },
-                                    contentPadding = innerPadding,
-                                    imeVisible = imeVisible,
-                                )
-                            }
-
-                            SwayTab.NOTES -> {
-                                val notesState by viewModel.notesUiState.collectAsStateWithLifecycle()
-                                NotesScreen(
-                                    uiState = notesState,
-                                    listState = notesListState,
-                                    onProfileClick = openSettings,
-                                    onSearchClick = openSearchOverlay,
-                                    onMoreClick = openSortSheet,
-                                    onFilterClick = viewModel::selectNoteFilter,
-                                    onNotebookClick = viewModel::selectNotebook,
-                                    onNoteClick = { note -> navGuard.run { activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
-                                    onAddNote = { openNewNote("", "", "Personal", "", "lavender") },
-                                    contentPadding = innerPadding,
-                                )
-                            }
-
-                            SwayTab.GOALS -> {
-                                val goalsState by viewModel.goalsUiState.collectAsStateWithLifecycle()
-                                GoalsScreen(
-                                    uiState = goalsState,
-                                    listState = goalsListState,
-                                    onProfileClick = openSettings,
-                                    onSearchClick = openSearchOverlay,
-                                    onInviteClick = showComingSoon,
-                                    onPeriodClick = viewModel::selectGoalPeriod,
-                                    onGoalClick = { goal -> navGuard.run { activeOverlay = ActiveOverlay.EditGoal(goal, isNew = false) } },
-                                    onSeeAllGoals = openAllGoals,
-                                    onAddGoal = openNewGoal,
-                                    onFocusCardClick = openFocusSheet,
-                                    onDateJumpClick = { navGuard.run { animateToTab(SwayTab.CALENDAR) } },
-                                    contentPadding = innerPadding,
-                                )
-                            }
-
-                            SwayTab.TASKS -> {
-                                val tasksState by viewModel.tasksUiState.collectAsStateWithLifecycle()
-                                TasksScreen(
-                                    uiState = tasksState,
-                                    listState = tasksListState,
-                                    onProfileClick = openSettings,
-                                    onSearchClick = openSearchOverlay,
-                                    onMoreClick = openSortSheet,
-                                    onFilterClick = viewModel::selectTaskFilter,
-                                    onToggleDone = viewModel::toggleTaskDone,
-                                    onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
-                                    onAddTask = openNewTask,
-                                    contentPadding = innerPadding,
-                                )
-                            }
-
-                            SwayTab.CALENDAR -> {
-                                val calendarState by viewModel.calendarUiState.collectAsStateWithLifecycle()
-                                CalendarScreen(
-                                    uiState = calendarState,
-                                    listState = calendarListState,
-                                    onProfileClick = openSettings,
-                                    onMoreClick = openSortSheet,
-                                    onSelectDay = viewModel::selectCalendarDay,
-                                    onEventClick = { event -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
-                                    onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
-                                    onAddEvent = openNewEvent,
-                                    contentPadding = innerPadding,
-                                )
-                            }
-                        }
-                    }
-
-                    // Contextual FAB above bottom navigation (hidden on Settings, editors, crop editor, and keyboard)
-                    if (activeOverlay == null && !showSettings && pendingCropPhotoUri == null && !imeVisible && selectedTab in FAB_TABS) {
-                        val (fabIcon, fabCd, fabAction) = when (selectedTab) {
-                            SwayTab.NOTES -> Triple(
-                                Icons.AutoMirrored.Rounded.NoteAdd,
-                                stringResource(R.string.cd_add_note),
-                                { openNewNote("", "", "Personal", "", "lavender") },
-                            )
-                            SwayTab.GOALS -> Triple(
-                                Icons.Rounded.Add,
-                                stringResource(R.string.cd_add_goal),
-                                openNewGoal,
-                            )
-                            SwayTab.TASKS -> Triple(
-                                Icons.Rounded.Add,
-                                stringResource(R.string.cd_add_task),
-                                openNewTask,
-                            )
-                            else -> Triple(
-                                Icons.Rounded.Event,
-                                stringResource(R.string.cd_add_event),
-                                openNewEvent,
-                            )
-                        }
+                    val createReadyForHome = createState.isLoaded &&
+                        (chromeState.settings.userName.isBlank() || createState.userName == chromeState.settings.userName.trim())
+                    if (!chromeState.isReady) {
                         Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .widthIn(max = 600.dp)
-                                .fillMaxSize()
-                                .padding(
-                                    end = 20.dp,
-                                    bottom = innerPadding.calculateBottomPadding() + 92.dp,
-                                ),
-                            contentAlignment = Alignment.BottomEnd,
+                            modifier = Modifier.fillMaxSize().background(colors.surface),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            SwayFab(
-                                icon = fabIcon,
-                                contentDescription = fabCd,
-                                rotated = activeSheet == ActiveSheet.QUICK_CREATE,
-                                onClick = fabAction,
-                            )
-                        }
-                    }
-
-                    // Floating bottom navigation bar (hidden on Settings, overlays, crop editor, and keyboard)
-                    if (activeOverlay == null && !showSettings && pendingCropPhotoUri == null && !imeVisible) {
-                        SwayFloatingBottomNav(
-                            selectedTab = selectedTab,
-                            onTabClick = { tab ->
-                                if (tab == SwayTab.CREATE && selectedTab == SwayTab.CREATE) {
-                                    navGuard.run { setActiveSheet(ActiveSheet.QUICK_CREATE) }
-                                } else {
-                                    animateToTab(tab)
-                                }
-                            },
-                            onTabDragSelect = animateToTab,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = innerPadding.calculateBottomPadding() + 14.dp),
-                        )
-                    }
-
-                    // Full-screen overlays: Editors, Search, See All Activity, See All Goals
-                    val overlayPadding = PaddingValues(
-                        top = innerPadding.calculateTopPadding(),
-                        bottom = innerPadding.calculateBottomPadding(),
-                    )
-
-                    // Full-screen Settings destination (300ms slide + fade above tabs so scroll state is kept)
-                    val slideSpec = if (reduceMotion) {
-                        snap<IntOffset>()
-                    } else {
-                        tween(durationMillis = SwayMotion.SETTINGS_TRANSITION_MS, easing = FastOutSlowInEasing)
-                    }
-                    val fadeSpec = SwayMotion.fadeSpec<Float>(reduceMotion, SwayMotion.SETTINGS_TRANSITION_MS)
-                    AnimatedVisibility(
-                        visible = showSettings && activeOverlay == null && pendingCropPhotoUri == null,
-                        enter = slideInHorizontally(animationSpec = slideSpec) { width -> width / 6 } + fadeIn(animationSpec = fadeSpec),
-                        exit = slideOutHorizontally(animationSpec = slideSpec) { width -> width / 6 } + fadeOut(animationSpec = fadeSpec),
-                    ) {
-                        val pendingBackup by viewModel.pendingBackup.collectAsStateWithLifecycle()
-                        val isSettingsBusy by viewModel.isSettingsBusy.collectAsStateWithLifecycle()
-                        SettingsScreen(
-                            settings = chromeState.settings,
-                            effectiveIs24Hour = chromeState.effectiveIs24Hour,
-                            isBusy = isSettingsBusy,
-                            pendingBackup = pendingBackup,
-                            contentPadding = overlayPadding,
-                            imeVisible = imeVisible,
-                            pendingAvatarMode = pendingAvatarMode,
-                            pendingAvatarTempPath = pendingAvatarTempPath,
-                            onSaveProfile = { name, desc, tempPath, removeAvatar, onSuccess ->
-                                viewModel.saveProfile(
-                                    name = name,
-                                    description = desc,
-                                    pendingTempAvatarPath = tempPath,
-                                    removeAvatar = removeAvatar,
-                                    onSuccess = onSuccess,
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(32.dp),
+                                    color = if (colors.isDark) colors.brandPurple else colors.primary,
+                                    strokeWidth = 3.dp,
                                 )
-                            },
-                            onStagePhotoUri = { uri ->
-                                pendingCropPhotoUri = uri.toString()
-                            },
-                            onStageRemovePhoto = {
-                                if (!pendingAvatarTempPath.isNullOrBlank()) {
-                                    viewModel.discardTempAvatar(pendingAvatarTempPath)
-                                    pendingAvatarTempPath = null
-                                }
-                                pendingAvatarModeName = PendingAvatarMode.REMOVE.name
-                            },
-                            onClearPendingPhoto = {
-                                if (!pendingAvatarTempPath.isNullOrBlank()) {
-                                    viewModel.discardTempAvatar(pendingAvatarTempPath)
-                                    pendingAvatarTempPath = null
-                                }
-                                pendingAvatarModeName = PendingAvatarMode.KEEP.name
-                            },
-                            onThemeChange = viewModel::updateThemeMode,
-                            onWeekStartChange = viewModel::updateWeekStartDay,
-                            onTimeFormatChange = viewModel::updateTimeFormatMode,
-                            onStartScreenChange = viewModel::updateStartScreen,
-                            onExportBackup = viewModel::exportBackupToUri,
-                            onImportBackupFile = viewModel::loadAndValidateBackup,
-                            onConfirmImportBackup = { viewModel.confirmImportBackup() },
-                            onDismissPendingBackup = viewModel::dismissPendingBackup,
-                            onDeleteAllData = {
-                                viewModel.deleteAllData {
-                                    pendingAvatarTempPath = null
-                                    pendingAvatarModeName = PendingAvatarMode.KEEP.name
-                                    pendingCropPhotoUri = null
-                                    showSettings = false
-                                    activeOverlay = null
-                                    setActiveSheet(null)
-                                    selectedTabName = SwayTab.CREATE.name
-                                    appliedInitialStartTab = false
-                                }
-                            },
-                            onBack = { showSettings = false },
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = stringResource(R.string.loading_placeholder),
+                                    style = SwayTextStyles.bodyMd,
+                                    color = colors.onSurfaceMuted,
+                                )
+                            }
+                        }
+                    } else if (!chromeState.settings.hasCompletedOnboarding || !createReadyForHome) {
+                        OnboardingScreen(
+                            contentPadding = innerPadding,
+                            imeVisible = imeVisible,
+                            onComplete = viewModel::completeOnboarding,
                         )
-                    }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // Disable tab swiping when inside a Notes sub-screen or any overlay/sheet.
+                            val allowTabSwipe = activeOverlay == null &&
+                                !showSettings &&
+                                activeSheet == null &&
+                                pendingCropPhotoUri == null &&
+                                !imeVisible &&
+                                !(selectedTab == SwayTab.NOTES && notesSubRoute != NotesSubRoute.Root)
 
-                    when (val ov = activeOverlay) {
-                        null -> Unit
-                        ActiveOverlay.Search -> {
-                            val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-                            val searchState by viewModel.searchUiState.collectAsStateWithLifecycle()
-                            SearchOverlayScreen(
-                                query = searchQuery,
-                                searchState = searchState,
-                                contentPadding = overlayPadding,
-                                imeVisible = imeVisible,
-                                onQueryChange = viewModel::updateSearchQuery,
-                                onNoteClick = { note -> navGuard.run { activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
-                                onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
-                                onEventClick = { event -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
-                                onBack = { activeOverlay = null },
-                            )
-                        }
-                        ActiveOverlay.AllActivity -> {
-                            val activities by viewModel.allActivity.collectAsStateWithLifecycle()
-                            AllActivityScreen(
-                                activities = activities,
-                                contentPadding = overlayPadding,
-                                onItemClick = openActivity,
-                                onBack = { activeOverlay = null },
-                            )
-                        }
-                        ActiveOverlay.AllGoals -> {
-                            val goals by viewModel.allGoals.collectAsStateWithLifecycle()
-                            AllGoalsScreen(
-                                goals = goals,
-                                contentPadding = overlayPadding,
-                                onGoalClick = { goal -> navGuard.run { activeOverlay = ActiveOverlay.EditGoal(goal, isNew = false) } },
-                                onAddGoal = openNewGoal,
-                                onBack = { activeOverlay = null },
-                            )
-                        }
-                        is ActiveOverlay.EditNote -> NoteEditorScreen(
-                            initialNote = ov.note,
-                            isNew = ov.isNew,
-                            contentPadding = overlayPadding,
-                            imeVisible = imeVisible,
-                            onSave = { note -> viewModel.saveNote(note) { activeOverlay = null } },
-                            onDelete = { note ->
-                                viewModel.deleteNote(note)
-                                activeOverlay = null
-                            },
-                            onBack = { activeOverlay = null },
-                        )
-                        is ActiveOverlay.EditTask -> TaskEditorScreen(
-                            initialTask = ov.task,
-                            isNew = ov.isNew,
-                            contentPadding = overlayPadding,
-                            imeVisible = imeVisible,
-                            is24Hour = chromeState.effectiveIs24Hour,
-                            onSave = { task -> viewModel.saveTask(task) { activeOverlay = null } },
-                            onDelete = { task ->
-                                viewModel.deleteTask(task)
-                                activeOverlay = null
-                            },
-                            onBack = { activeOverlay = null },
-                        )
-                        is ActiveOverlay.EditEvent -> EventEditorScreen(
-                            initialEvent = ov.event,
-                            isNew = ov.isNew,
-                            contentPadding = overlayPadding,
-                            imeVisible = imeVisible,
-                            is24Hour = chromeState.effectiveIs24Hour,
-                            onSave = { event ->
-                                viewModel.saveEvent(event) {
-                                    viewModel.selectCalendarDay(DateUtils.startOfDayMillis(event.dateMillis))
-                                    activeOverlay = null
-                                }
-                            },
-                            onDelete = { event ->
-                                viewModel.deleteEvent(event)
-                                activeOverlay = null
-                            },
-                            onBack = { activeOverlay = null },
-                        )
-                        is ActiveOverlay.EditGoal -> GoalEditorScreen(
-                            initialGoal = ov.goal,
-                            isNew = ov.isNew,
-                            contentPadding = overlayPadding,
-                            imeVisible = imeVisible,
-                            onSave = { goal -> viewModel.saveGoal(goal) { activeOverlay = null } },
-                            onDelete = { goal ->
-                                viewModel.deleteGoal(goal)
-                                activeOverlay = null
-                            },
-                            onBack = { activeOverlay = null },
-                        )
-                    }
+                            HorizontalPager(
+                                state = pagerState,
+                                beyondViewportPageCount = 4,
+                                userScrollEnabled = allowTabSwipe,
+                                key = { page -> SwayTab.entries[page].route },
+                                modifier = Modifier.fillMaxSize(),
+                            ) { page ->
+                                when (SwayTab.entries[page]) {
+                                    SwayTab.CREATE -> {
+                                        CreateScreen(
+                                            uiState = createState,
+                                            listState = createListState,
+                                            onProfileClick = openSettings,
+                                            onSearchClick = openSearchOverlay,
+                                            onNotificationsClick = openReminders,
+                                            onNewNote = { openNewNote("", "", "Personal", "", "lavender") },
+                                            onNewTask = openNewTask,
+                                            onNewNotebookNote = { openNewNote("", "", "Work", "", "pink") },
+                                            onNewEvent = openNewEvent,
+                                            onComingSoon = showComingSoon,
+                                            onActivityClick = openActivity,
+                                            onSeeAllActivity = openAllActivity,
+                                            onTemplateClick = { t ->
+                                                openNewNote(t.title, t.body, t.notebook, t.tag, t.colorKey)
+                                            },
+                                            contentPadding = innerPadding,
+                                            imeVisible = imeVisible,
+                                        )
+                                    }
 
-                    pendingCropPhotoUri?.let { rawUri ->
-                        PhotoCropEditorScreen(
-                            photoUri = remember(rawUri) { Uri.parse(rawUri) },
-                            contentPadding = overlayPadding,
-                            onCancel = { pendingCropPhotoUri = null },
-                            onDone = { tempPath ->
-                                if (!pendingAvatarTempPath.isNullOrBlank() && pendingAvatarTempPath != tempPath) {
-                                    viewModel.discardTempAvatar(pendingAvatarTempPath)
+                                    SwayTab.NOTES -> {
+                                        val notesState by viewModel.notesUiState.collectAsStateWithLifecycle()
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer {
+                                                    val s = 1f - (notesBackProgress * 0.04f)
+                                                    scaleX = s
+                                                    scaleY = s
+                                                },
+                                        ) {
+                                            NotesScreen(
+                                                uiState = notesState,
+                                                subRoute = notesSubRoute,
+                                                listState = notesListState,
+                                                onProfileClick = openSettings,
+                                                onSearchClick = openSearchOverlay,
+                                                onMoreClick = { navGuard.run { setActiveSheet(ActiveSheet.SORT_NOTES) } },
+                                                onOpenSubRoute = { route -> notesSubRoute = route },
+                                                onSharedClick = showComingSoon,
+                                                onNoteClick = { note -> navGuard.run { activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
+                                                onAddNote = { preselectNb -> openNewNote("", "", preselectNb, "", "lavender") },
+                                                onRenameNotebook = viewModel::renameNotebook,
+                                                onDeleteNotebook = viewModel::deleteNotebook,
+                                                contentPadding = innerPadding,
+                                            )
+                                        }
+                                    }
+
+                                    SwayTab.GOALS -> {
+                                        val goalsState by viewModel.goalsUiState.collectAsStateWithLifecycle()
+                                        GoalsScreen(
+                                            uiState = goalsState,
+                                            listState = goalsListState,
+                                            onProfileClick = openSettings,
+                                            onSearchClick = openSearchOverlay,
+                                            onMoreClick = { navGuard.run { setActiveSheet(ActiveSheet.SORT_GOALS) } },
+                                            onPeriodClick = viewModel::selectGoalPeriod,
+                                            onGoalClick = { summary -> navGuard.run { activeOverlay = ActiveOverlay.GoalDetails(summary.goal.id) } },
+                                            onQuickLog = viewModel::quickLogGoal,
+                                            onSeeAllGoals = openAllGoals,
+                                            onAddGoal = openNewGoal,
+                                            onFocusCardClick = openFocusSheet,
+                                            onDateJumpClick = { navGuard.run { animateToTab(SwayTab.CALENDAR) } },
+                                            contentPadding = innerPadding,
+                                        )
+                                    }
+
+                                    SwayTab.TASKS -> {
+                                        val tasksState by viewModel.tasksUiState.collectAsStateWithLifecycle()
+                                        TasksScreen(
+                                            uiState = tasksState,
+                                            listState = tasksListState,
+                                            onProfileClick = openSettings,
+                                            onSearchClick = openSearchOverlay,
+                                            onMoreClick = { navGuard.run { setActiveSheet(ActiveSheet.SORT_TASKS) } },
+                                            onFilterClick = viewModel::selectTaskFilterKey,
+                                            onToggleDone = viewModel::toggleTaskDone,
+                                            onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                            onAddTask = openNewTask,
+                                            contentPadding = innerPadding,
+                                        )
+                                    }
+
+                                    SwayTab.CALENDAR -> {
+                                        val calendarState by viewModel.calendarUiState.collectAsStateWithLifecycle()
+                                        CalendarScreen(
+                                            uiState = calendarState,
+                                            listState = calendarListState,
+                                            onProfileClick = openSettings,
+                                            onMoreClick = { navGuard.run { setActiveSheet(ActiveSheet.SORT_CALENDAR) } },
+                                            onSelectDay = viewModel::selectCalendarDay,
+                                            onEventClick = { event -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
+                                            onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                            onSeeAllUpcoming = openUpcomingEvents,
+                                            onAddEvent = openNewEvent,
+                                            contentPadding = innerPadding,
+                                        )
+                                    }
                                 }
-                                pendingAvatarTempPath = tempPath
-                                pendingAvatarModeName = PendingAvatarMode.SET_TEMP.name
-                                pendingCropPhotoUri = null
-                            },
-                        )
+                            }
+
+                            // Contextual FAB above bottom navigation (hidden inside Tags list where adding a note isn't primary)
+                            val showFab = activeOverlay == null &&
+                                !showSettings &&
+                                pendingCropPhotoUri == null &&
+                                !imeVisible &&
+                                selectedTab in FAB_TABS &&
+                                !(selectedTab == SwayTab.NOTES && notesSubRoute == NotesSubRoute.Tags)
+
+                            if (showFab) {
+                                val activeNotesNb = (notesSubRoute as? NotesSubRoute.Notebook)?.name ?: "Personal"
+                                val (fabIcon, fabCd, fabAction) = when (selectedTab) {
+                                    SwayTab.NOTES -> Triple(
+                                        Icons.AutoMirrored.Rounded.NoteAdd,
+                                        stringResource(R.string.cd_add_note),
+                                        { openNewNote("", "", activeNotesNb, "", "lavender") },
+                                    )
+                                    SwayTab.GOALS -> Triple(
+                                        Icons.Rounded.Add,
+                                        stringResource(R.string.cd_add_goal),
+                                        openNewGoal,
+                                    )
+                                    SwayTab.TASKS -> Triple(
+                                        Icons.Rounded.Add,
+                                        stringResource(R.string.cd_add_task),
+                                        openNewTask,
+                                    )
+                                    else -> Triple(
+                                        Icons.Rounded.Event,
+                                        stringResource(R.string.cd_add_event),
+                                        openNewEvent,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .widthIn(max = 600.dp)
+                                        .fillMaxSize()
+                                        .padding(
+                                            end = 20.dp,
+                                            bottom = innerPadding.calculateBottomPadding() + 92.dp,
+                                        ),
+                                    contentAlignment = Alignment.BottomEnd,
+                                ) {
+                                    SwayFab(
+                                        icon = fabIcon,
+                                        contentDescription = fabCd,
+                                        rotated = activeSheet == ActiveSheet.QUICK_CREATE,
+                                        onClick = fabAction,
+                                    )
+                                }
+                            }
+
+                            // Floating bottom navigation bar (stays visible inside Notes sub-screens!)
+                            if (activeOverlay == null && !showSettings && pendingCropPhotoUri == null && !imeVisible) {
+                                SwayFloatingBottomNav(
+                                    selectedTab = selectedTab,
+                                    onTabClick = { tab ->
+                                        when {
+                                            tab == SwayTab.CREATE && selectedTab == SwayTab.CREATE -> {
+                                                navGuard.run { setActiveSheet(ActiveSheet.QUICK_CREATE) }
+                                            }
+                                            tab == SwayTab.NOTES && selectedTab == SwayTab.NOTES && notesSubRoute != NotesSubRoute.Root -> {
+                                                notesSubRoute = NotesSubRoute.Root
+                                            }
+                                            else -> animateToTab(tab)
+                                        }
+                                    },
+                                    onTabDragSelect = animateToTab,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = innerPadding.calculateBottomPadding() + 14.dp),
+                                )
+                            }
+
+                            val overlayPadding = PaddingValues(
+                                top = innerPadding.calculateTopPadding(),
+                                bottom = innerPadding.calculateBottomPadding(),
+                            )
+
+                            val slideSpec = if (reduceMotion) {
+                                snap<IntOffset>()
+                            } else {
+                                tween(durationMillis = SwayMotion.SETTINGS_TRANSITION_MS, easing = FastOutSlowInEasing)
+                            }
+                            val fadeSpec = SwayMotion.fadeSpec<Float>(reduceMotion, SwayMotion.SETTINGS_TRANSITION_MS)
+                            AnimatedVisibility(
+                                visible = showSettings && activeOverlay == null && pendingCropPhotoUri == null,
+                                enter = slideInHorizontally(animationSpec = slideSpec) { width -> width / 6 } + fadeIn(animationSpec = fadeSpec),
+                                exit = slideOutHorizontally(animationSpec = slideSpec) { width -> width / 6 } + fadeOut(animationSpec = fadeSpec),
+                            ) {
+                                val pendingBackup by viewModel.pendingBackup.collectAsStateWithLifecycle()
+                                val isSettingsBusy by viewModel.isSettingsBusy.collectAsStateWithLifecycle()
+                                SettingsScreen(
+                                    settings = chromeState.settings,
+                                    effectiveIs24Hour = chromeState.effectiveIs24Hour,
+                                    isBusy = isSettingsBusy,
+                                    pendingBackup = pendingBackup,
+                                    contentPadding = overlayPadding,
+                                    imeVisible = imeVisible,
+                                    pendingAvatarMode = pendingAvatarMode,
+                                    pendingAvatarTempPath = pendingAvatarTempPath,
+                                    onSaveProfile = { name, desc, tempPath, removeAvatar, onSuccess ->
+                                        viewModel.saveProfile(name, desc, tempPath, removeAvatar, onSuccess)
+                                    },
+                                    onStagePhotoUri = { uri -> pendingCropPhotoUri = uri.toString() },
+                                    onStageRemovePhoto = {
+                                        if (!pendingAvatarTempPath.isNullOrBlank()) {
+                                            viewModel.discardTempAvatar(pendingAvatarTempPath)
+                                            pendingAvatarTempPath = null
+                                        }
+                                        pendingAvatarModeName = PendingAvatarMode.REMOVE.name
+                                    },
+                                    onClearPendingPhoto = {
+                                        if (!pendingAvatarTempPath.isNullOrBlank()) {
+                                            viewModel.discardTempAvatar(pendingAvatarTempPath)
+                                            pendingAvatarTempPath = null
+                                        }
+                                        pendingAvatarModeName = PendingAvatarMode.KEEP.name
+                                    },
+                                    onThemeChange = viewModel::updateThemeMode,
+                                    onWeekStartChange = viewModel::updateWeekStartDay,
+                                    onTimeFormatChange = viewModel::updateTimeFormatMode,
+                                    onStartScreenChange = viewModel::updateStartScreen,
+                                    onExportBackup = viewModel::exportBackupToUri,
+                                    onImportBackupFile = viewModel::loadAndValidateBackup,
+                                    onConfirmImportBackup = { viewModel.confirmImportBackup() },
+                                    onDismissPendingBackup = viewModel::dismissPendingBackup,
+                                    onDeleteAllData = {
+                                        viewModel.deleteAllData {
+                                            pendingAvatarTempPath = null
+                                            pendingAvatarModeName = PendingAvatarMode.KEEP.name
+                                            pendingCropPhotoUri = null
+                                            notesSubRoute = NotesSubRoute.Root
+                                            showSettings = false
+                                            activeOverlay = null
+                                            setActiveSheet(null)
+                                            selectedTabName = SwayTab.CREATE.name
+                                            appliedInitialStartTab = false
+                                        }
+                                    },
+                                    onBack = { showSettings = false },
+                                )
+                            }
+
+                            when (val ov = activeOverlay) {
+                                null -> Unit
+                                ActiveOverlay.Search -> {
+                                    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+                                    val searchState by viewModel.searchUiState.collectAsStateWithLifecycle()
+                                    SearchOverlayScreen(
+                                        query = searchQuery,
+                                        searchState = searchState,
+                                        contentPadding = overlayPadding,
+                                        imeVisible = imeVisible,
+                                        onQueryChange = viewModel::updateSearchQuery,
+                                        onFilterChange = viewModel::updateSearchFilter,
+                                        onNoteClick = { note -> navGuard.run { activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
+                                        onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                        onEventClick = { event -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
+                                        onGoalClick = { goal -> navGuard.run { activeOverlay = ActiveOverlay.GoalDetails(goal.id) } },
+                                        onBack = { activeOverlay = null },
+                                    )
+                                }
+                                ActiveOverlay.AllActivity -> {
+                                    val activities by viewModel.allActivity.collectAsStateWithLifecycle()
+                                    AllActivityScreen(
+                                        activities = activities,
+                                        contentPadding = overlayPadding,
+                                        onItemClick = openActivity,
+                                        onBack = { activeOverlay = null },
+                                    )
+                                }
+                                ActiveOverlay.AllGoals -> {
+                                    val goalsState by viewModel.goalsUiState.collectAsStateWithLifecycle()
+                                    AllGoalsScreen(
+                                        goals = goalsState.allGoalSummaries,
+                                        contentPadding = overlayPadding,
+                                        onGoalClick = { summary -> navGuard.run { activeOverlay = ActiveOverlay.GoalDetails(summary.goal.id) } },
+                                        onQuickLog = viewModel::quickLogGoal,
+                                        onAddGoal = openNewGoal,
+                                        onBack = { activeOverlay = null },
+                                    )
+                                }
+                                ActiveOverlay.UpcomingEvents -> {
+                                    val calendarState by viewModel.calendarUiState.collectAsStateWithLifecycle()
+                                    UpcomingEventsScreen(
+                                        events = calendarState.allUpcomingEvents,
+                                        contentPadding = overlayPadding,
+                                        onEventClick = { ev -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(ev, isNew = false) } },
+                                        onAddEvent = openNewEvent,
+                                        onBack = { activeOverlay = null },
+                                    )
+                                }
+                                ActiveOverlay.UpcomingReminders -> {
+                                    val reminders by viewModel.upcomingReminders.collectAsStateWithLifecycle()
+                                    UpcomingRemindersScreen(
+                                        reminders = reminders,
+                                        contentPadding = overlayPadding,
+                                        onItemClick = { item ->
+                                            when (item.type) {
+                                                SwayAlarmScheduler.TARGET_TASK -> viewModel.findTaskById(item.entityId)?.let {
+                                                    activeOverlay = ActiveOverlay.EditTask(it, isNew = false)
+                                                }
+                                                SwayAlarmScheduler.TARGET_EVENT -> viewModel.findEventById(item.entityId)?.let {
+                                                    activeOverlay = ActiveOverlay.EditEvent(it, isNew = false)
+                                                }
+                                                SwayAlarmScheduler.TARGET_GOAL -> viewModel.findGoalById(item.entityId)?.let {
+                                                    activeOverlay = ActiveOverlay.GoalDetails(it.id)
+                                                }
+                                            }
+                                        },
+                                        onTurnOffReminder = viewModel::turnOffReminder,
+                                        onBack = { activeOverlay = null },
+                                    )
+                                }
+                                is ActiveOverlay.GoalDetails -> {
+                                    val goalsState by viewModel.goalsUiState.collectAsStateWithLifecycle()
+                                    val summary = goalsState.allGoalSummaries.firstOrNull { it.goal.id == ov.goalId }
+                                    if (summary != null) {
+                                        GoalDetailsScreen(
+                                            summary = summary,
+                                            contentPadding = overlayPadding,
+                                            onEditGoal = {
+                                                activeOverlay = ActiveOverlay.EditGoal(summary.goal, isNew = false)
+                                            },
+                                            onAddLog = { amt, note -> viewModel.addGoalLog(summary.goal.id, amt, note) },
+                                            onDeleteLog = viewModel::deleteGoalLog,
+                                            onAddMilestone = { title -> viewModel.addMilestone(summary.goal.id, title) },
+                                            onToggleMilestone = viewModel::toggleMilestone,
+                                            onDeleteMilestone = viewModel::deleteMilestone,
+                                            onSwapMilestones = viewModel::swapMilestones,
+                                            onBack = { activeOverlay = null },
+                                        )
+                                    } else {
+                                        activeOverlay = null
+                                    }
+                                }
+                                is ActiveOverlay.EditNote -> NoteEditorScreen(
+                                    initialNote = ov.note,
+                                    isNew = ov.isNew,
+                                    customOptions = chromeState.customOptions,
+                                    contentPadding = overlayPadding,
+                                    imeVisible = imeVisible,
+                                    onAddCustomOption = viewModel::addCustomOption,
+                                    onRenameNotebook = viewModel::renameNotebook,
+                                    onDeleteNotebook = viewModel::deleteNotebook,
+                                    onSave = { note -> viewModel.saveNote(note) { activeOverlay = null } },
+                                    onDelete = { note ->
+                                        viewModel.deleteNote(note)
+                                        activeOverlay = null
+                                    },
+                                    onBack = { activeOverlay = null },
+                                )
+                                is ActiveOverlay.EditTask -> TaskEditorScreen(
+                                    initialTask = ov.task,
+                                    isNew = ov.isNew,
+                                    customOptions = chromeState.customOptions,
+                                    contentPadding = overlayPadding,
+                                    imeVisible = imeVisible,
+                                    is24Hour = chromeState.effectiveIs24Hour,
+                                    onAddCustomOption = viewModel::addCustomOption,
+                                    onDeleteCustomStatus = viewModel::deleteCustomTaskStatus,
+                                    onRequestNotificationPermission = requestNotificationPermission,
+                                    onSave = { task -> viewModel.saveTask(task) { activeOverlay = null } },
+                                    onDelete = { task ->
+                                        viewModel.deleteTask(task)
+                                        activeOverlay = null
+                                    },
+                                    onBack = { activeOverlay = null },
+                                )
+                                is ActiveOverlay.EditEvent -> EventEditorScreen(
+                                    initialEvent = ov.event,
+                                    isNew = ov.isNew,
+                                    contentPadding = overlayPadding,
+                                    imeVisible = imeVisible,
+                                    is24Hour = chromeState.effectiveIs24Hour,
+                                    onRequestNotificationPermission = requestNotificationPermission,
+                                    onSave = { event ->
+                                        viewModel.saveEvent(event) {
+                                            viewModel.selectCalendarDay(DateUtils.startOfDayMillis(event.dateMillis))
+                                            activeOverlay = null
+                                        }
+                                    },
+                                    onDelete = { event ->
+                                        viewModel.deleteEvent(event)
+                                        activeOverlay = null
+                                    },
+                                    onBack = { activeOverlay = null },
+                                )
+                                is ActiveOverlay.EditGoal -> GoalEditorScreen(
+                                    initialGoal = ov.goal,
+                                    initialMilestones = remember(ov.goal.id) {
+                                        if (ov.isNew) emptyList() else viewModel.milestonesForGoal(ov.goal.id)
+                                    },
+                                    isNew = ov.isNew,
+                                    customOptions = chromeState.customOptions,
+                                    contentPadding = overlayPadding,
+                                    imeVisible = imeVisible,
+                                    is24Hour = chromeState.effectiveIs24Hour,
+                                    onAddCustomOption = viewModel::addCustomOption,
+                                    onRequestNotificationPermission = requestNotificationPermission,
+                                    onSave = { goal, milestones ->
+                                        viewModel.saveGoal(goal, milestones) { activeOverlay = null }
+                                    },
+                                    onDelete = { goal ->
+                                        viewModel.deleteGoal(goal)
+                                        activeOverlay = null
+                                    },
+                                    onBack = { activeOverlay = null },
+                                )
+                            }
+
+                            pendingCropPhotoUri?.let { rawUri ->
+                                PhotoCropEditorScreen(
+                                    photoUri = remember(rawUri) { Uri.parse(rawUri) },
+                                    contentPadding = overlayPadding,
+                                    onCancel = { pendingCropPhotoUri = null },
+                                    onDone = { tempPath ->
+                                        if (!pendingAvatarTempPath.isNullOrBlank() && pendingAvatarTempPath != tempPath) {
+                                            viewModel.discardTempAvatar(pendingAvatarTempPath)
+                                        }
+                                        pendingAvatarTempPath = tempPath
+                                        pendingAvatarModeName = PendingAvatarMode.SET_TEMP.name
+                                        pendingCropPhotoUri = null
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
-            }
-        }
 
-        // Modal Bottom Sheets
-        when (activeSheet) {
-            null -> Unit
-            ActiveSheet.QUICK_CREATE -> QuickCreateSheet(
-                onCreateNote = { openNewNote("", "", "Personal", "", "lavender") },
-                onCreateTask = openNewTask,
-                onCreateEvent = openNewEvent,
-                onCreateGoal = openNewGoal,
-                onDismiss = { setActiveSheet(null) },
-            )
-            ActiveSheet.SORT -> SortOptionsSheet(
-                current = chromeState.sortOrder,
-                onSelect = viewModel::setSortOrder,
-                onDismiss = { setActiveSheet(null) },
-            )
-            ActiveSheet.FOCUS_TIME -> AddFocusTimeSheet(
-                onLogMinutes = viewModel::logFocusMinutes,
-                onDismiss = { setActiveSheet(null) },
-            )
-        }
+            // Modal Bottom Sheets
+            when (activeSheet) {
+                null -> Unit
+                ActiveSheet.QUICK_CREATE -> QuickCreateSheet(
+                    onCreateNote = { openNewNote("", "", "Personal", "", "lavender") },
+                    onCreateTask = openNewTask,
+                    onCreateEvent = openNewEvent,
+                    onCreateGoal = openNewGoal,
+                    onDismiss = { setActiveSheet(null) },
+                )
+                ActiveSheet.SORT_NOTES -> SortOptionsSheet(
+                    title = "Sort notes",
+                    current = chromeState.settings.sortNotes,
+                    onSelect = { viewModel.setSortOrder(SortTarget.NOTES, it) },
+                    onDismiss = { setActiveSheet(null) },
+                )
+                ActiveSheet.SORT_TASKS -> SortOptionsSheet(
+                    title = "Sort tasks",
+                    current = chromeState.settings.sortTasks,
+                    onSelect = { viewModel.setSortOrder(SortTarget.TASKS, it) },
+                    onDismiss = { setActiveSheet(null) },
+                )
+                ActiveSheet.SORT_GOALS -> SortOptionsSheet(
+                    title = "Sort goals",
+                    current = chromeState.settings.sortGoals,
+                    onSelect = { viewModel.setSortOrder(SortTarget.GOALS, it) },
+                    onDismiss = { setActiveSheet(null) },
+                )
+                ActiveSheet.SORT_CALENDAR -> SortOptionsSheet(
+                    title = "Sort upcoming events",
+                    current = chromeState.settings.sortCalendar,
+                    onSelect = { viewModel.setSortOrder(SortTarget.CALENDAR, it) },
+                    onDismiss = { setActiveSheet(null) },
+                )
+                ActiveSheet.FOCUS_TIME -> {
+                    val goalsState by viewModel.goalsUiState.collectAsStateWithLifecycle()
+                    FocusTimeSheet(
+                        timerState = goalsState.focusTimerState,
+                        goals = goalsState.allGoalSummaries.map { it.goal },
+                        history = goalsState.focusHistory,
+                        onStartTimer = { mins, goalId ->
+                            requestNotificationPermission()
+                            viewModel.startFocusTimer(mins, goalId)
+                        },
+                        onPauseTimer = viewModel::pauseFocusTimer,
+                        onResumeTimer = viewModel::resumeFocusTimer,
+                        onStopTimer = viewModel::stopFocusTimer,
+                        onLogManual = viewModel::logFocusManual,
+                        onDeleteSession = viewModel::deleteFocusSession,
+                        onDismiss = { setActiveSheet(null) },
+                    )
+                }
+            }
         }
     }
 }

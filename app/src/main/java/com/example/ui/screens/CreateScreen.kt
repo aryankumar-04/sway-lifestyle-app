@@ -27,9 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
@@ -41,6 +38,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -51,16 +49,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -68,10 +65,11 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ActivityEntry
@@ -86,7 +84,6 @@ import com.example.ui.components.SwayTopHeader
 import com.example.ui.components.swayPressScale
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
-import com.example.ui.theme.SwayTint
 
 @Immutable
 data class NoteTemplate(
@@ -95,13 +92,6 @@ data class NoteTemplate(
     val tag: String,
     val notebook: String,
     val colorKey: String,
-)
-
-private val dailyTips = listOf(
-    "Small steps every day build big results.",
-    "Write one clear priority before checking messages.",
-    "Short focus blocks beat long distracted hours.",
-    "Capture messy ideas first, polish them later.",
 )
 
 val swayTemplates = listOf(
@@ -147,7 +137,6 @@ fun CreateScreen(
     onNewNotebookNote: () -> Unit,
     onNewEvent: () -> Unit,
     onComingSoon: () -> Unit,
-    onSaveQuickIdea: (String) -> Unit,
     onActivityClick: (ActivityEntry) -> Unit,
     onSeeAllActivity: () -> Unit,
     onTemplateClick: (NoteTemplate) -> Unit,
@@ -156,12 +145,25 @@ fun CreateScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
-    var quickIdea by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val dismissOnScroll = rememberDismissKeyboardOnLargeScroll(imeVisible = imeVisible)
     val greetingName = uiState.userName.ifBlank { "Friend" }
-    val dailyTip = dailyTips[uiState.dailyTipIndex % dailyTips.size]
+    val quote = uiState.dailyQuote
+
+    // Consume leftover horizontal overscroll/flings inside the Actions row so swiping never flips to Notes.
+    val consumeHorizontalOverscroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset = Offset(x = available.x, y = 0f)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                Velocity(x = available.x, y = 0f)
+        }
+    }
 
     BackHandler(enabled = imeVisible) {
         focusManager.clearFocus()
@@ -315,7 +317,7 @@ fun CreateScreen(
                 }
             }
 
-            // Actions horizontal row
+            // Actions horizontal row (isolated from outer pager horizontal swipes)
             item(key = "create_actions", contentType = "actions_strip") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
@@ -324,6 +326,9 @@ fun CreateScreen(
                         color = colors.onSurface,
                     )
                     LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .nestedScroll(consumeHorizontalOverscroll),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(key = "act_notebook", contentType = "action_chip") {
@@ -361,111 +366,6 @@ fun CreateScreen(
                                 onClick = onNewEvent,
                                 testTag = "action_event",
                             )
-                        }
-                    }
-                }
-            }
-
-            // Quick Idea scratch pad (local state for zero-latency typing)
-            item(key = "create_quick_idea", contentType = "quick_idea") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surfaceCard)
-                        .border(
-                            width = if (colors.isDark) 1.dp else 0.dp,
-                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
-                            shape = RoundedCornerShape(24.dp),
-                        )
-                        .padding(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Description,
-                            contentDescription = null,
-                            tint = colors.onSurfaceMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (quickIdea.isEmpty()) {
-                                Text(
-                                    text = "Write a quick idea..",
-                                    style = SwayTextStyles.bodyMd,
-                                    color = colors.onSurfaceMuted,
-                                )
-                            }
-                            BasicTextField(
-                                value = quickIdea,
-                                onValueChange = { quickIdea = it.take(200) },
-                                textStyle = SwayTextStyles.bodyMd.copy(color = colors.onSurface),
-                                cursorBrush = SolidColor(colors.primary),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Sentences,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = {
-                                        if (quickIdea.isNotBlank()) {
-                                            onSaveQuickIdea(quickIdea)
-                                            quickIdea = ""
-                                        }
-                                        focusManager.clearFocus()
-                                        keyboard?.hide()
-                                    },
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("quick_idea_input"),
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-                    Spacer(modifier = Modifier.height(22.dp))
-                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .testTag("quick_idea_save_button")
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) {
-                                    onSaveQuickIdea(quickIdea)
-                                    if (quickIdea.isNotBlank()) {
-                                        quickIdea = ""
-                                    }
-                                    focusManager.clearFocus()
-                                    keyboard?.hide()
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (colors.isDark) colors.surfaceRaised else colors.surface)
-                                    .border(1.dp, colors.borderSubtle, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.EditNote,
-                                    contentDescription = "Save quick idea",
-                                    tint = if (quickIdea.isNotBlank()) colors.primary else colors.onSurfaceMuted,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
                         }
                     }
                 }
@@ -610,25 +510,44 @@ fun CreateScreen(
                 }
             }
 
-            // Daily Tip
-            item(key = "create_daily_tip", contentType = "daily_tip") {
+            // Daily Quote (replaces Daily Tip; exact 50-quote deck with no repeats until all shown)
+            item(key = "create_daily_quote", contentType = "daily_quote") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("daily_quote_card")
                         .clip(RoundedCornerShape(24.dp))
                         .background(colors.cardLavender)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FormatQuote,
+                            contentDescription = null,
+                            tint = colors.seeAll,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "Daily Quote",
+                            style = SwayTextStyles.titleMd,
+                            color = colors.seeAll,
+                        )
+                    }
                     Text(
-                        text = "\uD83D\uDCA1 Daily Tip",
-                        style = SwayTextStyles.titleMd,
-                        color = colors.seeAll,
+                        text = "\u201C${quote.text}\u201D",
+                        style = SwayTextStyles.bodyMd.copy(fontStyle = FontStyle.Italic),
+                        color = colors.onSurface,
                     )
                     Text(
-                        text = dailyTip,
-                        style = SwayTextStyles.bodyMd,
+                        text = "\u2014 ${quote.author}",
+                        style = SwayTextStyles.labelMd,
                         color = colors.onSurfaceMuted,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

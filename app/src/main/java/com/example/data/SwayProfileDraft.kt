@@ -34,7 +34,8 @@ object SwayProfileDraft {
         savedDescription: String,
         savedAvatarPath: String?,
     ): Boolean {
-        val textChanged = draftName != savedName || draftDescription != savedDescription
+        val textChanged = SwaySaveRules.textDiffers(draftName, savedName) ||
+            SwaySaveRules.textDiffers(draftDescription, savedDescription)
         val photoChanged = hasAvatarChanged(pendingAvatarMode, pendingTempPath, savedAvatarPath)
         return textChanged || photoChanged
     }

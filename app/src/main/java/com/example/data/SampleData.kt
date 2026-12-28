@@ -136,7 +136,7 @@ object SampleData {
                 dueDateMillis = today,
                 dueTimeMinutes = 14 * 60,
                 status = TaskStatus.IN_PROGRESS.key,
-                tag = "In Progress",
+                tag = "Work",
                 colorKey = "blue",
                 isSample = true,
                 createdAt = nowMillis - 6 * 3_600_000L,
@@ -366,6 +366,7 @@ object SampleData {
             colorKey = "yellow",
             currentCount = 1,
             targetCount = 4,
+            targetAmount = 4.0,
             isSample = true,
         ),
     )

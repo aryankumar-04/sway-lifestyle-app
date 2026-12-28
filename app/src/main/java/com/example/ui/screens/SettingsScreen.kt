@@ -95,7 +95,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -508,21 +510,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Inline Save Profile button with exact disabled/enabled theme tokens and smooth transition
-                    val disabledBg = if (colors.isDark) Color(0xFF2F264A) else Color(0xFFE8E6EE)
-                    val disabledText = if (colors.isDark) Color(0xFF77708F) else Color(0xFF8A8792)
-                    val targetSaveBg = if (canSave) SwayPrimary else disabledBg
-                    val targetSaveText = if (canSave) Color.White else disabledText
-                    val animatedSaveBg by animateColorAsState(
-                        targetValue = targetSaveBg,
-                        animationSpec = tween(durationMillis = if (SwayTheme.reduceMotion) 0 else 180),
-                        label = "save_profile_bg",
-                    )
-                    val animatedSaveText by animateColorAsState(
-                        targetValue = targetSaveText,
-                        animationSpec = tween(durationMillis = if (SwayTheme.reduceMotion) 0 else 180),
-                        label = "save_profile_text",
-                    )
+                    // Inline Save Profile button using the shared disabled/saving rule
                     val saveInteraction = remember { MutableInteractionSource() }
                     val savePressed by saveInteraction.collectIsPressedAsState()
                     Box(
@@ -531,8 +519,9 @@ fun SettingsScreen(
                             .height(50.dp)
                             .testTag("settings_save_profile_button")
                             .swayPressScale(savePressed && canSave)
+                            .graphicsLayer { alpha = if (canSave || isBusy) 1f else 0.4f }
                             .clip(CircleShape)
-                            .background(animatedSaveBg)
+                            .background(SwayPrimary)
                             .clickable(
                                 enabled = canSave,
                                 interactionSource = saveInteraction,
@@ -559,9 +548,9 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.settings_save_profile),
+                            text = if (isBusy) "Saving…" else stringResource(R.string.settings_save_profile),
                             style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-                            color = animatedSaveText,
+                            color = Color.White,
                             maxLines = 1,
                         )
                     }
@@ -620,7 +609,11 @@ fun SettingsScreen(
                         iconTint = colors.accentYellow,
                         iconBg = colors.cardYellow,
                         title = stringResource(R.string.settings_time_format),
-                        trailingValue = if (effectiveIs24Hour) "24-hour" else "12-hour",
+                        trailingValue = when (settings.timeFormatMode) {
+                            TimeFormatMode.SYSTEM -> "System"
+                            TimeFormatMode.H12 -> "12-hour"
+                            TimeFormatMode.H24 -> "24-hour"
+                        },
                         onClick = { activeSheetName = SettingsSheet.TIME_FORMAT.name },
                         testTag = "settings_row_time_format",
                     )
@@ -749,14 +742,14 @@ fun SettingsScreen(
 
     // Time format picker sheet
     if (activeSheet == SettingsSheet.TIME_FORMAT) {
-        val selectedFormat = if (effectiveIs24Hour) TimeFormatMode.H24 else TimeFormatMode.H12
         SettingsChoiceSheet(
             title = stringResource(R.string.settings_time_format),
             options = listOf(
+                TimeFormatMode.SYSTEM to "System",
                 TimeFormatMode.H12 to "12-hour",
                 TimeFormatMode.H24 to "24-hour",
             ),
-            selected = selectedFormat,
+            selected = settings.timeFormatMode,
             onSelect = {
                 onTimeFormatChange(it)
                 activeSheetName = null
@@ -798,7 +791,9 @@ fun SettingsScreen(
                     text = "Importing this backup will replace all current data in Sway.\n\n" +
                         "Notes: ${s.noteCount}  •  Tasks: ${s.taskCount}\n" +
                         "Events: ${s.eventCount}  •  Goals: ${s.goalCount}\n" +
-                        "Focus logs: ${s.focusCount}  •  Photo: $photoLabel",
+                        "Goal logs: ${s.goalLogCount}  •  Milestones: ${s.milestoneCount}\n" +
+                        "Focus logs: ${s.focusCount}  •  Custom items: ${s.customOptionCount}\n" +
+                        "Photo: $photoLabel",
                     style = SwayTextStyles.bodyMd,
                     color = colors.onSurfaceMuted,
                 )
@@ -1107,7 +1102,7 @@ private fun ThemeSegmentedControl(
                 },
         )
 
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
             options.forEach { (mode, labelRes) ->
                 val active = mode == selected
                 Box(
@@ -1115,6 +1110,7 @@ private fun ThemeSegmentedControl(
                         .weight(1f)
                         .fillMaxHeight()
                         .testTag("settings_theme_${mode.key}")
+                        .semantics { this.selected = active }
                         .clip(RoundedCornerShape(11.dp))
                         .clickable(role = Role.RadioButton) { onSelect(mode) },
                     contentAlignment = Alignment.Center,
@@ -1249,12 +1245,20 @@ private fun <T> SettingsChoiceSheet(
             Spacer(modifier = Modifier.height(2.dp))
             options.forEach { (value, label) ->
                 val active = value == selected
+                val activeBg = if (colors.isDark) colors.brandPurple.copy(alpha = 0.22f) else colors.cardLavender
+                val activeBorder = if (colors.isDark) colors.brandPurple else colors.primary
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (active) colors.cardLavender else colors.surfaceCard)
+                        .background(if (active) activeBg else colors.surfaceCard)
+                        .border(
+                            width = if (active) 1.5.dp else 0.dp,
+                            color = if (active) activeBorder else Color.Transparent,
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        .semantics { this.selected = active }
                         .clickable(role = Role.RadioButton) { onSelect(value) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1262,19 +1266,32 @@ private fun <T> SettingsChoiceSheet(
                 ) {
                     Text(
                         text = label,
-                        style = SwayTextStyles.labelLg,
-                        color = if (active) {
-                            if (colors.isDark) colors.brandPurple else colors.primary
-                        } else {
-                            colors.onSurface
-                        },
+                        style = SwayTextStyles.labelLg.copy(
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (active) colors.onSurface else colors.onSurface,
                     )
                     if (active) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Selected",
-                            tint = if (colors.isDark) colors.brandPurple else colors.primary,
-                            modifier = Modifier.size(20.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(activeBorder),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = if (colors.isDark) Color(0xFF19024C) else Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, colors.onSurfaceMuted.copy(alpha = 0.5f), CircleShape),
                         )
                     }
                 }

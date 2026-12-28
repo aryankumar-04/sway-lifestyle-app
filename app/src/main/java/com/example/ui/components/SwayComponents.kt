@@ -569,7 +569,14 @@ fun SwayVerticalBarChart(
                         .width(barWidth)
                         .height(barHeight)
                         .clip(CircleShape)
-                        .background(trackColor),
+                        .background(trackColor)
+                        .then(
+                            if (bar.isToday) {
+                                Modifier.border(1.5.dp, if (colors.isDark) colors.brandPurple else colors.primary, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     if (rawFraction > 0.01f) {
@@ -588,8 +595,10 @@ fun SwayVerticalBarChart(
                 }
                 Text(
                     text = bar.label,
-                    style = SwayTextStyles.labelSm,
-                    color = colors.onSurfaceMuted,
+                    style = SwayTextStyles.labelSm.copy(
+                        fontWeight = if (bar.isToday) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    color = if (bar.isToday) (if (colors.isDark) colors.brandPurple else colors.primary) else colors.onSurfaceMuted,
                 )
             }
         }
@@ -1014,22 +1023,26 @@ fun SwayPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    isSaving: Boolean = false,
+    savingText: String = "Saving…",
     testTag: String? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp),
 ) {
     val colors = SwayTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val effectiveEnabled = enabled && !isSaving
 
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .swayPressScale(pressed && enabled)
+            .swayPressScale(pressed && effectiveEnabled)
             .height(50.dp)
+            .graphicsLayer { alpha = if (effectiveEnabled || isSaving) 1f else 0.4f }
             .clip(CircleShape)
-            .background(if (enabled) colors.primary else colors.borderSubtle)
+            .background(colors.primary)
             .clickable(
-                enabled = enabled,
+                enabled = effectiveEnabled,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
@@ -1039,9 +1052,9 @@ fun SwayPrimaryButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text,
+            text = if (isSaving) savingText else text,
             style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-            color = if (enabled) Color.White else colors.onSurfaceMuted,
+            color = Color.White,
             maxLines = 1,
         )
     }

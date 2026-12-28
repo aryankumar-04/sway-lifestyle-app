@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,14 +43,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.TaskEntity
-import com.example.data.TaskStatus
 import com.example.ui.DisplayTaskItem
-import com.example.ui.TaskFilter
 import com.example.ui.TasksUiState
 import com.example.ui.components.SwayBadge
 import com.example.ui.components.SwayEmptyCard
@@ -59,7 +60,8 @@ import com.example.ui.components.SwayVerticalBarChart
 import com.example.ui.components.swayPressScale
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
-import com.example.ui.theme.SwayTint
+import com.example.ui.theme.contrastInkFor
+import com.example.ui.theme.parseCustomColor
 
 @Composable
 fun TasksScreen(
@@ -68,7 +70,7 @@ fun TasksScreen(
     onProfileClick: () -> Unit,
     onSearchClick: () -> Unit,
     onMoreClick: () -> Unit,
-    onFilterClick: (TaskFilter) -> Unit,
+    onFilterClick: (String) -> Unit,
     onToggleDone: (TaskEntity) -> Unit,
     onTaskClick: (TaskEntity) -> Unit,
     onAddTask: () -> Unit,
@@ -76,10 +78,12 @@ fun TasksScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
-    val filter = uiState.activeFilter
-    val todayPending = uiState.todayPending
-    val upcomingPending = uiState.upcomingPending
-    val completedTasks = uiState.completedTasks
+    val activeKey = uiState.activeFilterKey
+    val hasAny = uiState.overduePending.isNotEmpty() ||
+        uiState.todayPending.isNotEmpty() ||
+        uiState.upcomingPending.isNotEmpty() ||
+        uiState.anytimePending.isNotEmpty() ||
+        uiState.completedTasks.isNotEmpty()
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -126,19 +130,19 @@ fun TasksScreen(
                 }
             }
 
-            // Filter Pills
+            // Filter Pills (includes custom statuses)
             item(key = "tasks_filters", contentType = "filter_strip") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(
-                        items = TaskFilter.entries,
-                        key = { "tf_${it.name}" },
+                        items = uiState.filterPills,
+                        key = { "tf_${it.key}" },
                         contentType = { "filter_pill" },
-                    ) { tf ->
+                    ) { pill ->
                         SwayFilterPill(
-                            text = tf.label,
-                            selected = filter == tf,
-                            onClick = { onFilterClick(tf) },
-                            testTag = "task_filter_${tf.name.lowercase()}",
+                            text = pill.label,
+                            selected = activeKey == pill.key,
+                            onClick = { onFilterClick(pill.key) },
+                            testTag = "task_filter_${pill.key}",
                         )
                     }
                 }
@@ -168,21 +172,44 @@ fun TasksScreen(
                 }
             }
 
-            // Empty state when nothing matches filter
-            if (todayPending.isEmpty() && upcomingPending.isEmpty() && completedTasks.isEmpty()) {
+            if (!hasAny) {
                 item(key = "tasks_empty", contentType = "empty_card") {
+                    val activeLabel = uiState.filterPills.firstOrNull { it.key == activeKey }?.label ?: "this filter"
                     SwayEmptyCard(
                         icon = Icons.AutoMirrored.Rounded.Assignment,
                         title = "No tasks found",
-                        subtitle = if (filter == TaskFilter.ALL) "Add your first task to start building momentum." else "No tasks match \"${filter.label}\".",
+                        subtitle = if (activeKey == "all") "Add your first task to start building momentum." else "No tasks match \"$activeLabel\".",
                         actionLabel = "Add Task",
                         onActionClick = onAddTask,
                     )
                 }
             }
 
+            // Overdue section
+            if (uiState.overduePending.isNotEmpty()) {
+                item(key = "tasks_overdue_heading", contentType = "section_heading") {
+                    Text(
+                        text = "Overdue",
+                        style = SwayTextStyles.titleMd,
+                        color = if (colors.isDark) Color(0xFFF87171) else Color(0xFFDC2626),
+                    )
+                }
+                items(
+                    items = uiState.overduePending,
+                    key = { "overdue_${it.task.id}" },
+                    contentType = { "task_card" },
+                ) { item ->
+                    TaskCardItem(
+                        item = item,
+                        usePastelBackground = true,
+                        onToggleDone = { onToggleDone(item.task) },
+                        onClick = { onTaskClick(item.task) },
+                    )
+                }
+            }
+
             // Today section
-            if (todayPending.isNotEmpty()) {
+            if (uiState.todayPending.isNotEmpty()) {
                 item(key = "tasks_today_heading", contentType = "section_heading") {
                     Text(
                         text = "Today",
@@ -191,7 +218,7 @@ fun TasksScreen(
                     )
                 }
                 items(
-                    items = todayPending,
+                    items = uiState.todayPending,
                     key = { "today_${it.task.id}" },
                     contentType = { "task_card" },
                 ) { item ->
@@ -205,7 +232,7 @@ fun TasksScreen(
             }
 
             // Upcoming section
-            if (upcomingPending.isNotEmpty()) {
+            if (uiState.upcomingPending.isNotEmpty()) {
                 item(key = "tasks_upcoming_heading", contentType = "section_heading") {
                     Text(
                         text = "Upcoming",
@@ -214,7 +241,7 @@ fun TasksScreen(
                     )
                 }
                 items(
-                    items = upcomingPending,
+                    items = uiState.upcomingPending,
                     key = { "upcoming_${it.task.id}" },
                     contentType = { "task_card" },
                 ) { item ->
@@ -227,8 +254,31 @@ fun TasksScreen(
                 }
             }
 
-            // Completed section
-            if (completedTasks.isNotEmpty()) {
+            // Anytime section (tasks with no due date)
+            if (uiState.anytimePending.isNotEmpty()) {
+                item(key = "tasks_anytime_heading", contentType = "section_heading") {
+                    Text(
+                        text = "Anytime",
+                        style = SwayTextStyles.titleMd,
+                        color = colors.onSurface,
+                    )
+                }
+                items(
+                    items = uiState.anytimePending,
+                    key = { "anytime_${it.task.id}" },
+                    contentType = { "task_card" },
+                ) { item ->
+                    TaskCardItem(
+                        item = item,
+                        usePastelBackground = false,
+                        onToggleDone = { onToggleDone(item.task) },
+                        onClick = { onTaskClick(item.task) },
+                    )
+                }
+            }
+
+            // Completed section (shows TWO chips: status first, label second)
+            if (uiState.completedTasks.isNotEmpty()) {
                 item(key = "tasks_completed_section", contentType = "completed_section") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -242,7 +292,7 @@ fun TasksScreen(
                                 color = colors.onSurface,
                             )
                             Text(
-                                text = "${completedTasks.size} done",
+                                text = "${uiState.completedTasks.size} done",
                                 style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
                                 color = colors.onSurfaceMuted,
                             )
@@ -258,13 +308,13 @@ fun TasksScreen(
                                     shape = RoundedCornerShape(24.dp),
                                 ),
                         ) {
-                            completedTasks.forEachIndexed { idx, task ->
+                            uiState.completedTasks.forEachIndexed { idx, item ->
                                 CompletedTaskRow(
-                                    task = task,
-                                    onToggleDone = { onToggleDone(task) },
-                                    onClick = { onTaskClick(task) },
+                                    item = item,
+                                    onToggleDone = { onToggleDone(item.task) },
+                                    onClick = { onTaskClick(item.task) },
                                 )
-                                if (idx < completedTasks.lastIndex) {
+                                if (idx < uiState.completedTasks.lastIndex) {
                                     HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
                                 }
                             }
@@ -273,7 +323,7 @@ fun TasksScreen(
                 }
             }
 
-            // Weekly Progress Bar Chart
+            // Weekly Progress Bar Chart (highlights today!)
             item(key = "tasks_weekly_progress", contentType = "weekly_chart") {
                 Column(
                     modifier = Modifier
@@ -306,6 +356,7 @@ fun TasksScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskCardItem(
     item: DisplayTaskItem,
@@ -316,13 +367,8 @@ private fun TaskCardItem(
     val task = item.task
     val colors = SwayTheme.colors
     val cardBg = if (usePastelBackground) colors.cardForKey(task.colorKey) else colors.surfaceCard
-    val badgeColor = when {
-        task.status == TaskStatus.IN_PROGRESS.key -> colors.accentBlue
-        task.tag.contains("High", ignoreCase = true) -> colors.accentPink
-        task.tag.contains("Medium", ignoreCase = true) -> colors.accentYellow
-        task.tag.contains("Meeting", ignoreCase = true) -> colors.accentBlue
-        else -> colors.brandPurple
-    }
+    val statusColor = parseCustomColor(item.statusColorHex) ?: colors.primary
+    val labelColor = parseCustomColor(item.labelColorHex) ?: colors.accentYellow
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
@@ -345,7 +391,7 @@ private fun TaskCardItem(
                 onClick = onClick,
             )
             .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         // 48dp checkbox touch target
         Box(
@@ -363,7 +409,7 @@ private fun TaskCardItem(
                     .border(2.dp, colors.onSurfaceMuted.copy(alpha = 0.45f), RoundedCornerShape(6.dp)),
             )
         }
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp, top = 8.dp)) {
             Text(
                 text = task.title,
                 style = SwayTextStyles.titleMd,
@@ -371,39 +417,63 @@ private fun TaskCardItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            if (task.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = item.metaText,
-                    style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                    text = task.description,
+                    style = SwayTextStyles.bodySm,
                     color = colors.onSurfaceMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                val badgeLabel = if (task.status == TaskStatus.IN_PROGRESS.key) "In Progress" else task.tag
-                if (badgeLabel.isNotBlank()) {
-                    SwayBadge(text = badgeLabel, backgroundColor = badgeColor)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            // Two chips ALWAYS: status first, label second.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (item.metaText.isNotBlank()) {
+                    Text(
+                        text = item.metaText,
+                        style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceMuted,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
                 }
+                SwayBadge(
+                    text = item.statusLabel,
+                    backgroundColor = statusColor,
+                    contentColor = contrastInkFor(statusColor),
+                )
+                SwayBadge(
+                    text = item.labelText.ifBlank { "Medium" },
+                    backgroundColor = labelColor,
+                    contentColor = contrastInkFor(labelColor),
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompletedTaskRow(
-    task: TaskEntity,
+    item: DisplayTaskItem,
     onToggleDone: () -> Unit,
     onClick: () -> Unit,
 ) {
+    val task = item.task
     val colors = SwayTheme.colors
+    val statusColor = parseCustomColor(item.statusColorHex) ?: colors.primary
+    val labelColor = parseCustomColor(item.labelColorHex) ?: colors.accentYellow
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         Box(
             modifier = Modifier
@@ -428,13 +498,44 @@ private fun CompletedTaskRow(
                 )
             }
         }
-        Text(
-            text = task.title,
-            style = SwayTextStyles.bodyMd.copy(textDecoration = TextDecoration.LineThrough),
-            color = colors.onSurfaceMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
-        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp, top = 8.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = task.title,
+                style = SwayTextStyles.bodyMd.copy(textDecoration = TextDecoration.LineThrough),
+                color = colors.onSurfaceMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (task.description.isNotBlank()) {
+                Text(
+                    text = task.description,
+                    style = SwayTextStyles.bodySm,
+                    color = colors.onSurfaceMuted.copy(alpha = 0.8f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 2.dp),
+            ) {
+                SwayBadge(
+                    text = item.statusLabel,
+                    backgroundColor = statusColor,
+                    contentColor = contrastInkFor(statusColor),
+                )
+                SwayBadge(
+                    text = item.labelText.ifBlank { "Medium" },
+                    backgroundColor = labelColor,
+                    contentColor = contrastInkFor(labelColor),
+                )
+            }
+        }
     }
 }

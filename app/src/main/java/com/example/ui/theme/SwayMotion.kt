@@ -21,7 +21,7 @@ object SwayMotion {
     const val PILL_TRANSITION_MS = 220
     const val FAB_ROTATE_MS = 220
     const val PROGRESS_ANIM_MS = 280
-    const val SEARCH_DEBOUNCE_MS = 300L
+    const val SEARCH_DEBOUNCE_MS = 200L
     const val NAV_THROTTLE_MS = 350L
 
     fun <T> fadeSpec(reduceMotion: Boolean, durationMs: Int = TAB_TRANSITION_MS): FiniteAnimationSpec<T> {

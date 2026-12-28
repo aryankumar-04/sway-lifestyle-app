@@ -92,6 +92,7 @@ fun CalendarScreen(
     onSelectDay: (Long) -> Unit,
     onEventClick: (EventEntity) -> Unit,
     onTaskClick: (TaskEntity) -> Unit,
+    onSeeAllUpcoming: () -> Unit,
     onAddEvent: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -221,6 +222,7 @@ fun CalendarScreen(
                             } else {
                                 EventTimelineRow(
                                     title = event.title,
+                                    notes = event.notes,
                                     clockPart = item.clockPart,
                                     suffixPart = item.suffixPart,
                                     rangeLabel = item.rangeLabel,
@@ -234,6 +236,7 @@ fun CalendarScreen(
                             val t = item.task
                             EventTimelineRow(
                                 title = t.title,
+                                notes = t.description,
                                 clockPart = item.clockPart,
                                 suffixPart = item.suffixPart,
                                 rangeLabel = item.rangeLabel,
@@ -298,10 +301,9 @@ fun CalendarScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SwaySectionHeader(
                         title = "Upcoming",
-                        actionText = if (uiState.upcomingEvents.isNotEmpty()) stringResource(R.string.see_all) else null,
-                        onActionClick = {
-                            uiState.firstUpcomingDayMillis?.let(onSelectDay)
-                        },
+                        actionText = if (uiState.allUpcomingEvents.isNotEmpty()) stringResource(R.string.see_all) else null,
+                        onActionClick = onSeeAllUpcoming,
+                        actionTag = "calendar_see_all_upcoming",
                     )
                     if (uiState.upcomingEvents.isEmpty()) {
                         SwayEmptyCard(
@@ -479,6 +481,7 @@ private fun DateStripPill(
 @Composable
 private fun EventTimelineRow(
     title: String,
+    notes: String,
     clockPart: String,
     suffixPart: String,
     rangeLabel: String,
@@ -560,6 +563,15 @@ private fun EventTimelineRow(
                         style = SwayTextStyles.titleMd,
                         color = colors.onSurface,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (notes.isNotBlank()) {
+                    Text(
+                        text = notes,
+                        style = SwayTextStyles.bodySm,
+                        color = colors.onSurfaceMuted,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

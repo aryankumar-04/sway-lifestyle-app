@@ -14,8 +14,12 @@ class SwayRepository(
     val tasksFlow: Flow<List<TaskEntity>> = dao.observeTasks()
     val eventsFlow: Flow<List<EventEntity>> = dao.observeEvents()
     val goalsFlow: Flow<List<GoalEntity>> = dao.observeGoals()
+    val goalLogsFlow: Flow<List<GoalLogEntity>> = dao.observeGoalLogs()
+    val goalMilestonesFlow: Flow<List<GoalMilestoneEntity>> = dao.observeGoalMilestones()
+    val customOptionsFlow: Flow<List<CustomOptionEntity>> = dao.observeCustomOptions()
     val focusSessionsFlow: Flow<List<FocusSessionEntity>> = dao.observeFocusSessions()
     val settingsFlow: Flow<UserSettings> = preferences.settingsFlow
+    val focusTimerFlow: Flow<PersistedFocusTimerState> = preferences.focusTimerFlow
 
     suspend fun ensureSampleDataSeeded() = withContext(Dispatchers.IO) {
         val current = preferences.currentSettings()
@@ -24,7 +28,21 @@ class SwayRepository(
             dao.insertNotes(SampleData.notes(now))
             dao.insertTasks(SampleData.tasks(now))
             dao.insertEvents(SampleData.events(now))
-            dao.insertGoals(SampleData.goals())
+            val sampleGoals = SampleData.goals()
+            sampleGoals.forEach { g ->
+                val gid = dao.insertGoal(g.copy(startDateMillis = DateUtils.startOfDayMillis(now)))
+                if (g.currentCount > 0) {
+                    dao.insertGoalLog(
+                        GoalLogEntity(
+                            goalId = gid,
+                            dateMillis = DateUtils.startOfDayMillis(now),
+                            amount = g.currentCount.toDouble(),
+                            note = "Starter progress",
+                            createdAt = now,
+                        ),
+                    )
+                }
+            }
             dao.insertFocusSessions(SampleData.focusSessions(now))
             preferences.markSampleSeeded(true)
         }
@@ -80,27 +98,6 @@ class SwayRepository(
         avatarStore.deleteTempPreview(tempPath)
     }
 
-    suspend fun importAvatarFromUri(uri: Uri): String = withContext(Dispatchers.IO) {
-        val previousPath = preferences.currentSettings().avatarPath
-        val newPath = avatarStore.importFromUri(uri)
-        try {
-            preferences.updateAvatarPath(newPath)
-        } catch (t: Throwable) {
-            avatarStore.deleteFile(newPath)
-            throw t
-        }
-        if (previousPath != newPath) {
-            avatarStore.deleteFile(previousPath)
-        }
-        newPath
-    }
-
-    suspend fun removeAvatar() = withContext(Dispatchers.IO) {
-        val previousPath = preferences.currentSettings().avatarPath
-        preferences.updateAvatarPath(null)
-        avatarStore.deleteFile(previousPath)
-    }
-
     suspend fun updateThemeMode(mode: ThemeMode) = withContext(Dispatchers.IO) {
         preferences.updateThemeMode(mode)
     }
@@ -117,6 +114,38 @@ class SwayRepository(
         preferences.updateStartScreen(screen)
     }
 
+    suspend fun updateSortNotes(order: SortOrder) = withContext(Dispatchers.IO) {
+        preferences.updateSortNotes(order)
+    }
+
+    suspend fun updateSortTasks(order: SortOrder) = withContext(Dispatchers.IO) {
+        preferences.updateSortTasks(order)
+    }
+
+    suspend fun updateSortGoals(order: SortOrder) = withContext(Dispatchers.IO) {
+        preferences.updateSortGoals(order)
+    }
+
+    suspend fun updateSortCalendar(order: SortOrder) = withContext(Dispatchers.IO) {
+        preferences.updateSortCalendar(order)
+    }
+
+    suspend fun markExactAlarmExplained() = withContext(Dispatchers.IO) {
+        preferences.markExactAlarmExplained()
+    }
+
+    suspend fun saveUnlockedAchievements(achievements: PersistedAchievements) = withContext(Dispatchers.IO) {
+        preferences.saveUnlockedAchievements(achievements)
+    }
+
+    suspend fun saveQuoteDeck(state: QuoteDeckState) = withContext(Dispatchers.IO) {
+        preferences.saveQuoteDeck(state)
+    }
+
+    suspend fun saveFocusTimer(state: PersistedFocusTimerState) = withContext(Dispatchers.IO) {
+        preferences.saveFocusTimer(state)
+    }
+
     suspend fun buildBackupJson(): String = withContext(Dispatchers.IO) {
         val settings = preferences.currentSettings()
         val avatarBytes = avatarStore.readBytes(settings.avatarPath)
@@ -128,6 +157,9 @@ class SwayRepository(
             tasks = dao.getAllTasks(),
             events = dao.getAllEvents(),
             goals = dao.getAllGoals(),
+            goalLogs = dao.getAllGoalLogs(),
+            goalMilestones = dao.getAllGoalMilestones(),
+            customOptions = dao.getAllCustomOptions(),
             focusSessions = dao.getAllFocusSessions(),
         )
         SwayBackupManager.encodeToJson(payload)
@@ -149,6 +181,9 @@ class SwayRepository(
                 tasks = payload.tasks,
                 events = payload.events,
                 goals = payload.goals,
+                goalLogs = payload.goalLogs,
+                goalMilestones = payload.goalMilestones,
+                customOptions = payload.customOptions,
                 focusSessions = payload.focusSessions,
             )
             preferences.restoreFromBackup(payload.settings, newAvatarPath)
@@ -169,6 +204,12 @@ class SwayRepository(
         preferences.wipeAllAndSuppressSampleData()
     }
 
+    suspend fun getAllTasksNow(): List<TaskEntity> = withContext(Dispatchers.IO) { dao.getAllTasks() }
+    suspend fun getAllEventsNow(): List<EventEntity> = withContext(Dispatchers.IO) { dao.getAllEvents() }
+    suspend fun getAllGoalsNow(): List<GoalEntity> = withContext(Dispatchers.IO) { dao.getAllGoals() }
+    suspend fun currentSettingsNow(): UserSettings = withContext(Dispatchers.IO) { preferences.currentSettings() }
+    suspend fun currentFocusTimerNow(): PersistedFocusTimerState = withContext(Dispatchers.IO) { preferences.currentFocusTimer() }
+
     // Note CRUD
     suspend fun saveNote(note: NoteEntity): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -188,6 +229,40 @@ class SwayRepository(
         dao.deleteNote(note)
     }
 
+    // Custom options CRUD
+    suspend fun addCustomOption(category: CustomOptionCategory, name: String, colorKey: String = "#8B5CF6"): Long =
+        withContext(Dispatchers.IO) {
+            dao.insertCustomOption(
+                CustomOptionEntity(
+                    category = category.key,
+                    name = name.trim().take(CUSTOM_OPTION_MAX_LENGTH),
+                    colorKey = colorKey,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+
+    suspend fun renameCustomNotebook(option: CustomOptionEntity, newName: String) = withContext(Dispatchers.IO) {
+        dao.renameCustomNotebook(option, newName.trim().take(CUSTOM_OPTION_MAX_LENGTH), System.currentTimeMillis())
+    }
+
+    suspend fun deleteCustomNotebook(option: CustomOptionEntity) = withContext(Dispatchers.IO) {
+        dao.deleteCustomNotebookAndMoveNotes(option, "Personal", System.currentTimeMillis())
+    }
+
+    suspend fun renameCustomOption(option: CustomOptionEntity, newName: String, newColorKey: String = option.colorKey) =
+        withContext(Dispatchers.IO) {
+            dao.updateCustomOption(option.copy(name = newName.trim().take(CUSTOM_OPTION_MAX_LENGTH), colorKey = newColorKey))
+        }
+
+    suspend fun deleteCustomTaskStatus(option: CustomOptionEntity) = withContext(Dispatchers.IO) {
+        dao.deleteCustomTaskStatusAndMoveTasks(option, System.currentTimeMillis())
+    }
+
+    suspend fun deleteCustomOption(option: CustomOptionEntity) = withContext(Dispatchers.IO) {
+        dao.deleteCustomOption(option)
+    }
+
     // Task CRUD
     suspend fun saveTask(task: TaskEntity): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -205,16 +280,16 @@ class SwayRepository(
         }
     }
 
-    suspend fun toggleTaskDone(task: TaskEntity) = withContext(Dispatchers.IO) {
+    suspend fun toggleTaskDone(task: TaskEntity): TaskEntity = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val nextDone = !task.isDone
-        dao.updateTask(
-            task.copy(
-                status = if (nextDone) TaskStatus.DONE.key else TaskStatus.TODO.key,
-                completedAt = if (nextDone) now else null,
-                updatedAt = now,
-            ),
+        val updated = task.copy(
+            status = if (nextDone) TaskStatus.DONE.key else TaskStatus.TODO.key,
+            completedAt = if (nextDone) now else null,
+            updatedAt = now,
         )
+        dao.updateTask(updated)
+        updated
     }
 
     suspend fun restoreTask(task: TaskEntity) = withContext(Dispatchers.IO) {
@@ -246,35 +321,159 @@ class SwayRepository(
     }
 
     // Goal CRUD
-    suspend fun saveGoal(goal: GoalEntity): Long = withContext(Dispatchers.IO) {
+    suspend fun saveGoal(
+        goal: GoalEntity,
+        milestones: List<GoalMilestoneEntity>? = null,
+    ): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val prepared = goal.copy(updatedAt = now, isSample = false)
-        if (goal.id == 0L) {
+        val prepared = goal.copy(
+            startDateMillis = if (goal.startDateMillis > 0L) goal.startDateMillis else DateUtils.startOfDayMillis(now),
+            targetCount = goal.effectiveTarget.toInt().coerceAtLeast(1),
+            updatedAt = now,
+            isSample = false,
+        )
+        val id = if (goal.id == 0L) {
             dao.insertGoal(prepared.copy(createdAt = now))
         } else {
             dao.updateGoal(prepared)
             goal.id
         }
+        if (milestones != null && prepared.goalType == GoalType.PROJECT) {
+            dao.deleteMilestonesForGoal(id)
+            val cleaned = milestones
+                .filter { it.title.isNotBlank() }
+                .mapIndexed { idx, m -> m.copy(id = 0L, goalId = id, sortOrder = idx) }
+            if (cleaned.isNotEmpty()) {
+                dao.insertGoalMilestones(cleaned)
+            }
+        }
+        id
     }
 
-    suspend fun restoreGoal(goal: GoalEntity) = withContext(Dispatchers.IO) {
+    suspend fun restoreGoal(
+        goal: GoalEntity,
+        logs: List<GoalLogEntity> = emptyList(),
+        milestones: List<GoalMilestoneEntity> = emptyList(),
+    ) = withContext(Dispatchers.IO) {
         dao.insertGoal(goal)
+        if (logs.isNotEmpty()) dao.insertGoalLogs(logs)
+        if (milestones.isNotEmpty()) dao.insertGoalMilestones(milestones)
     }
 
     suspend fun deleteGoal(goal: GoalEntity) = withContext(Dispatchers.IO) {
         dao.deleteGoal(goal)
     }
 
-    // Focus sessions
-    suspend fun logFocusMinutes(minutes: Int, dateMillis: Long = DateUtils.startOfDayMillis()) =
+    // Goal Logs CRUD
+    suspend fun addGoalLog(
+        goalId: Long,
+        amount: Double,
+        dateMillis: Long = DateUtils.startOfDayMillis(),
+        note: String = "",
+        linkedFocusSessionId: Long? = null,
+    ): Long = withContext(Dispatchers.IO) {
+        val safeAmount = amount.coerceAtLeast(0.01)
+        dao.insertGoalLog(
+            GoalLogEntity(
+                goalId = goalId,
+                dateMillis = DateUtils.startOfDayMillis(dateMillis),
+                amount = safeAmount,
+                linkedFocusSessionId = linkedFocusSessionId,
+                note = note.trim().take(200),
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun deleteGoalLog(log: GoalLogEntity) = withContext(Dispatchers.IO) {
+        dao.deleteGoalLog(log)
+    }
+
+    suspend fun restoreGoalLog(log: GoalLogEntity) = withContext(Dispatchers.IO) {
+        dao.insertGoalLog(log)
+    }
+
+    // Goal Milestones CRUD
+    suspend fun saveMilestone(milestone: GoalMilestoneEntity): Long = withContext(Dispatchers.IO) {
+        if (milestone.id == 0L) {
+            dao.insertGoalMilestone(milestone)
+        } else {
+            dao.updateGoalMilestone(milestone)
+            milestone.id
+        }
+    }
+
+    suspend fun toggleMilestone(milestone: GoalMilestoneEntity): GoalMilestoneEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val nextDone = !milestone.isDone
+        val updated = milestone.copy(
+            isDone = nextDone,
+            completedAt = if (nextDone) now else null,
+        )
+        dao.updateGoalMilestone(updated)
+        updated
+    }
+
+    suspend fun deleteMilestone(milestone: GoalMilestoneEntity) = withContext(Dispatchers.IO) {
+        dao.deleteGoalMilestone(milestone)
+    }
+
+    suspend fun swapMilestones(a: GoalMilestoneEntity, b: GoalMilestoneEntity) = withContext(Dispatchers.IO) {
+        dao.updateGoalMilestone(a.copy(sortOrder = b.sortOrder))
+        dao.updateGoalMilestone(b.copy(sortOrder = a.sortOrder))
+    }
+
+    // Focus sessions (with optional Study goal link)
+    suspend fun logFocusMinutes(
+        minutes: Int,
+        dateMillis: Long = DateUtils.startOfDayMillis(),
+        linkedGoalId: Long? = null,
+        note: String = "",
+    ): Long = withContext(Dispatchers.IO) {
+        val safe = minutes.coerceIn(1, 600)
+        val dayStart = DateUtils.startOfDayMillis(dateMillis)
+        val sessionId = dao.insertFocusSession(
+            FocusSessionEntity(
+                dateMillis = dayStart,
+                durationMinutes = safe,
+                linkedGoalId = linkedGoalId,
+                note = note.trim().take(200),
+                isSample = false,
+            ),
+        )
+        if (linkedGoalId != null && linkedGoalId > 0L) {
+            val goal = dao.getAllGoals().firstOrNull { it.id == linkedGoalId }
+            if (goal != null) {
+                val creditAmount = if (goal.unit.equals("hours", ignoreCase = true)) {
+                    safe / 60.0
+                } else {
+                    safe.toDouble()
+                }
+                dao.insertGoalLog(
+                    GoalLogEntity(
+                        goalId = linkedGoalId,
+                        dateMillis = dayStart,
+                        amount = creditAmount,
+                        linkedFocusSessionId = sessionId,
+                        note = if (note.isNotBlank()) note.trim().take(120) else "Focus session (${DateUtils.formatDuration(safe)})",
+                        createdAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+        sessionId
+    }
+
+    suspend fun deleteFocusSession(session: FocusSessionEntity): List<GoalLogEntity> = withContext(Dispatchers.IO) {
+        val linkedLogs = dao.getGoalLogsForFocusSession(session.id)
+        dao.deleteGoalLogsForFocusSession(session.id)
+        dao.deleteFocusSession(session)
+        linkedLogs
+    }
+
+    suspend fun restoreFocusSession(session: FocusSessionEntity, linkedLogs: List<GoalLogEntity>) =
         withContext(Dispatchers.IO) {
-            val safe = minutes.coerceIn(1, 600)
-            dao.insertFocusSession(
-                FocusSessionEntity(
-                    dateMillis = DateUtils.startOfDayMillis(dateMillis),
-                    durationMinutes = safe,
-                    isSample = false,
-                ),
-            )
+            dao.insertFocusSession(session)
+            if (linkedLogs.isNotEmpty()) dao.insertGoalLogs(linkedLogs)
         }
 }

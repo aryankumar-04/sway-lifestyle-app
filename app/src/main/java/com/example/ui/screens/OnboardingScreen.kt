@@ -227,9 +227,10 @@ fun OnboardingScreen(
 
             SwayPrimaryButton(
                 text = stringResource(R.string.welcome_cta),
-                enabled = name.isNotBlank() && !submitted,
+                enabled = name.trim().isNotEmpty(),
+                isSaving = submitted,
                 onClick = {
-                    if (!submitted) {
+                    if (!submitted && name.trim().isNotEmpty()) {
                         submitted = true
                         focusManager.clearFocus()
                         keyboard?.hide()

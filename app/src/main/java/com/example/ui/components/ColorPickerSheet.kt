@@ -216,6 +216,9 @@ private fun CustomColorPickerSheet(
     val previewCardBg = softCardBackground(pickedColor, colors.isDark)
     val badgeInk = contrastInkFor(pickedColor)
     val hexLabel = formatColorHex(pickedArgb)
+    val initialHex = remember(initialArgb) { formatColorHex(initialArgb) }
+    var isSaving by remember { mutableStateOf(false) }
+    val canApply = !hexLabel.equals(initialHex, ignoreCase = true) && !isSaving
 
     val pureHueColor = Color(hsvToArgb(hue, 1f, 1f))
     val satBaseColor = Color(hsvToArgb(hue, 0f, value))
@@ -364,7 +367,14 @@ private fun CustomColorPickerSheet(
                 }
                 SwayPrimaryButton(
                     text = stringResource(R.string.apply),
-                    onClick = { onApply(pickedArgb) },
+                    enabled = canApply,
+                    isSaving = isSaving,
+                    onClick = {
+                        if (canApply) {
+                            isSaving = true
+                            onApply(pickedArgb)
+                        }
+                    },
                     testTag = "custom_color_apply",
                     modifier = Modifier.weight(1f),
                 )

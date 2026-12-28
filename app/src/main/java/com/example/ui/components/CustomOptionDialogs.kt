@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -44,6 +46,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.data.CUSTOM_OPTION_MAX_LENGTH
 import com.example.data.SwaySaveRules
+import com.example.ui.theme.LocalSwayHaptics
+import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.contrastInkFor
@@ -111,9 +115,12 @@ fun CustomOptionDialog(
     confirmLabel: String = if (isEditing) "Save" else "Add",
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
+    val reduceMotion = SwayTheme.reduceMotion
     var name by rememberSaveable { mutableStateOf(initialName) }
     var colorHex by rememberSaveable { mutableStateOf(initialColorHex) }
     var isSaving by remember { mutableStateOf(false) }
+    var isNameFocused by remember { mutableStateOf(false) }
 
     val validation = remember(name, existingNames, initialName, isEditing) {
         SwaySaveRules.validateCustomName(
@@ -178,14 +185,13 @@ fun CustomOptionDialog(
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.borderSubtle,
-                        focusedContainerColor = colors.surfaceCard,
-                        unfocusedContainerColor = colors.surfaceCard,
+                    colors = swayAnimatedFieldColors(
+                        isFocused = isNameFocused,
+                        isError = name.isNotBlank() && validation is SwaySaveRules.CustomNameResult.Invalid,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { isNameFocused = it.isFocused }
                         .testTag("custom_option_name_input"),
                 )
 
@@ -208,7 +214,11 @@ fun CustomOptionDialog(
                                         .padding(3.dp)
                                         .clip(CircleShape)
                                         .background(c)
-                                        .clickable(role = Role.RadioButton) { colorHex = hex },
+                                        .swayTapBubble(enabled = true)
+                                        .clickable(role = Role.RadioButton) {
+                                            haptics.soft()
+                                            colorHex = hex
+                                        },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (active) {
@@ -227,13 +237,28 @@ fun CustomOptionDialog(
             }
         },
         confirmButton = {
+            val confirmAlpha by animateFloatAsState(
+                targetValue = if (canSave || isSaving) 1f else 0.4f,
+                animationSpec = SwayMotion.stateSpec(reduceMotion),
+                label = "custom_option_confirm_alpha",
+            )
             Box(
                 modifier = Modifier
                     .height(40.dp)
-                    .graphicsLayer { alpha = if (canSave || isSaving) 1f else 0.4f }
+                    .graphicsLayer { alpha = confirmAlpha }
                     .clip(CircleShape)
                     .background(colors.primary)
-                    .clickable(enabled = canSave, role = Role.Button, onClick = submit)
+                    .swayTapBubble(enabled = canSave)
+                    .clickable(
+                        enabled = canSave,
+                        role = Role.Button,
+                        onClick = {
+                            if (canSave) {
+                                haptics.soft()
+                                submit()
+                            }
+                        },
+                    )
                     .padding(horizontal = 20.dp)
                     .testTag("custom_option_save_button"),
                 contentAlignment = Alignment.Center,

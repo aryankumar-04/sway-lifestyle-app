@@ -125,6 +125,7 @@ data class UserSettings(
     val sortGoals: SortOrder = SortOrder.NEWEST,
     val sortCalendar: SortOrder = SortOrder.NEWEST,
     val exactAlarmExplainedOnce: Boolean = false,
+    val hapticsEnabled: Boolean = true,
     val persistedAchievements: PersistedAchievements = PersistedAchievements(),
     val quoteDeck: QuoteDeckState = QuoteDeckState(),
 ) {
@@ -168,6 +169,7 @@ class SwayPreferences(private val context: Context) {
 
         // Exact alarm explanation shown once
         val EXACT_ALARM_EXPLAINED = booleanPreferencesKey("exact_alarm_explained_once")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
 
         // Persistent unlocked achievement flags
         val ACH_EARLY_BIRD = booleanPreferencesKey("ach_early_bird_unlocked")
@@ -204,6 +206,7 @@ class SwayPreferences(private val context: Context) {
             sortGoals = SortOrder.fromKey(prefs[Keys.SORT_GOALS]),
             sortCalendar = SortOrder.fromKey(prefs[Keys.SORT_CALENDAR]),
             exactAlarmExplainedOnce = prefs[Keys.EXACT_ALARM_EXPLAINED] ?: false,
+            hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             persistedAchievements = PersistedAchievements(
                 earlyBirdUnlocked = prefs[Keys.ACH_EARLY_BIRD] ?: false,
                 taskMasterUnlocked = prefs[Keys.ACH_TASK_MASTER] ?: false,
@@ -294,6 +297,10 @@ class SwayPreferences(private val context: Context) {
         context.swayDataStore.edit { prefs -> prefs[Keys.EXACT_ALARM_EXPLAINED] = true }
     }
 
+    suspend fun updateHapticsEnabled(enabled: Boolean) {
+        context.swayDataStore.edit { prefs -> prefs[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
     suspend fun saveUnlockedAchievements(achievements: PersistedAchievements) {
         context.swayDataStore.edit { prefs ->
             if (achievements.earlyBirdUnlocked) prefs[Keys.ACH_EARLY_BIRD] = true
@@ -349,6 +356,7 @@ class SwayPreferences(private val context: Context) {
             prefs[Keys.SORT_GOALS] = settings.sortGoals.key
             prefs[Keys.SORT_CALENDAR] = settings.sortCalendar.key
             prefs[Keys.EXACT_ALARM_EXPLAINED] = settings.exactAlarmExplainedOnce
+            prefs[Keys.HAPTICS_ENABLED] = settings.hapticsEnabled
             prefs[Keys.ACH_EARLY_BIRD] = settings.persistedAchievements.earlyBirdUnlocked
             prefs[Keys.ACH_TASK_MASTER] = settings.persistedAchievements.taskMasterUnlocked
             prefs[Keys.ACH_DEEP_FOCUS] = settings.persistedAchievements.deepFocusUnlocked

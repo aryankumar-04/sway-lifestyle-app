@@ -889,6 +889,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     fun updateWeekStartDay(day: WeekStartDay) { viewModelScope.launch { repository.updateWeekStartDay(day) } }
     fun updateTimeFormatMode(mode: TimeFormatMode) { viewModelScope.launch { repository.updateTimeFormatMode(mode) } }
     fun updateStartScreen(screen: StartScreen) { viewModelScope.launch { repository.updateStartScreen(screen) } }
+    fun updateHapticsEnabled(enabled: Boolean) { viewModelScope.launch { repository.updateHapticsEnabled(enabled) } }
 
     fun exportBackupToUri(uri: Uri) {
         if (_isSettingsBusy.value) return

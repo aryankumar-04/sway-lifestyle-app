@@ -39,7 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.animation.core.animateFloatAsState
+import com.example.ui.theme.LocalSwayHaptics
+import com.example.ui.theme.SwayMotion
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -204,6 +213,9 @@ fun TasksScreen(
                         usePastelBackground = true,
                         onToggleDone = { onToggleDone(item.task) },
                         onClick = { onTaskClick(item.task) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
                     )
                 }
             }
@@ -227,6 +239,9 @@ fun TasksScreen(
                         usePastelBackground = true,
                         onToggleDone = { onToggleDone(item.task) },
                         onClick = { onTaskClick(item.task) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
                     )
                 }
             }
@@ -250,6 +265,9 @@ fun TasksScreen(
                         usePastelBackground = false,
                         onToggleDone = { onToggleDone(item.task) },
                         onClick = { onTaskClick(item.task) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
                     )
                 }
             }
@@ -273,6 +291,9 @@ fun TasksScreen(
                         usePastelBackground = false,
                         onToggleDone = { onToggleDone(item.task) },
                         onClick = { onTaskClick(item.task) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
                     )
                 }
             }
@@ -363,9 +384,11 @@ private fun TaskCardItem(
     usePastelBackground: Boolean,
     onToggleDone: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val task = item.task
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val cardBg = if (usePastelBackground) colors.cardForKey(task.colorKey) else colors.surfaceCard
     val statusColor = parseCustomColor(item.statusColorHex) ?: colors.primary
     val labelColor = parseCustomColor(item.labelColorHex) ?: colors.accentYellow
@@ -373,7 +396,7 @@ private fun TaskCardItem(
     val pressed by interactionSource.collectIsPressedAsState()
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .testTag("task_card_${task.id}")
             .fillMaxWidth()
             .swayPressScale(pressed)
@@ -393,13 +416,16 @@ private fun TaskCardItem(
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // 48dp checkbox touch target
+        // 48dp checkbox touch target with soft haptic
         Box(
             modifier = Modifier
                 .testTag("task_checkbox_${task.id}")
                 .size(48.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Checkbox, onClick = onToggleDone),
+                .clickable(role = Role.Checkbox) {
+                    haptics.soft()
+                    onToggleDone()
+                },
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -465,8 +491,27 @@ private fun CompletedTaskRow(
 ) {
     val task = item.task
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
+    val reduceMotion = SwayTheme.reduceMotion
     val statusColor = parseCustomColor(item.statusColorHex) ?: colors.primary
     val labelColor = parseCustomColor(item.labelColorHex) ?: colors.accentYellow
+
+    // Sequential checkbox tick draw (180ms) followed by strike-through draw (160ms).
+    val tickProgress = remember(task.id) { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0f) }
+    val strikeProgress = remember(task.id) { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(task.id, reduceMotion) {
+        if (!reduceMotion) {
+            tickProgress.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(SwayMotion.CHECK_TICK_MS, easing = SwayMotion.FluidEaseOut),
+            )
+            strikeProgress.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(SwayMotion.STRIKE_MS, easing = SwayMotion.FluidEaseOut),
+            )
+        }
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -480,23 +525,54 @@ private fun CompletedTaskRow(
                 .testTag("task_done_checkbox_${task.id}")
                 .size(48.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Checkbox, onClick = onToggleDone),
+                .clickable(role = Role.Checkbox) {
+                    haptics.soft()
+                    onToggleDone()
+                },
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
                     .size(20.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(colors.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Mark incomplete",
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+                    .background(colors.primary)
+                    .drawBehind {
+                        val p = tickProgress.value.coerceIn(0f, 1f)
+                        if (p > 0.01f) {
+                            val w = size.width
+                            val h = size.height
+                            val start = Offset(w * 0.24f, h * 0.52f)
+                            val mid = Offset(w * 0.43f, h * 0.72f)
+                            val end = Offset(w * 0.78f, h * 0.30f)
+                            val firstLeg = (p / 0.45f).coerceIn(0f, 1f)
+                            val secondLeg = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                            val pMid = Offset(
+                                start.x + (mid.x - start.x) * firstLeg,
+                                start.y + (mid.y - start.y) * firstLeg,
+                            )
+                            drawLine(
+                                color = Color.White,
+                                start = start,
+                                end = pMid,
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                            if (secondLeg > 0f) {
+                                val pEnd = Offset(
+                                    mid.x + (end.x - mid.x) * secondLeg,
+                                    mid.y + (end.y - mid.y) * secondLeg,
+                                )
+                                drawLine(
+                                    color = Color.White,
+                                    start = mid,
+                                    end = pEnd,
+                                    strokeWidth = 2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                        }
+                    },
+            )
         }
         Column(
             modifier = Modifier
@@ -506,10 +582,23 @@ private fun CompletedTaskRow(
         ) {
             Text(
                 text = task.title,
-                style = SwayTextStyles.bodyMd.copy(textDecoration = TextDecoration.LineThrough),
+                style = SwayTextStyles.bodyMd,
                 color = colors.onSurfaceMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.drawBehind {
+                    val s = strikeProgress.value.coerceIn(0f, 1f)
+                    if (s > 0.01f) {
+                        val y = size.height * 0.52f
+                        drawLine(
+                            color = colors.onSurfaceMuted.copy(alpha = 0.7f),
+                            start = Offset(0f, y),
+                            end = Offset(size.width * s, y),
+                            strokeWidth = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                },
             )
             if (task.description.isNotBlank()) {
                 Text(

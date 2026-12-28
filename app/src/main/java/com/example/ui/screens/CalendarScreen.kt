@@ -77,6 +77,8 @@ import com.example.ui.components.SwaySectionHeader
 import com.example.ui.components.SwayTopHeader
 import com.example.ui.components.swayBreakStripes
 import com.example.ui.components.swayPressScale
+import com.example.ui.theme.LocalSwayHaptics
+import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.SwayTint
@@ -218,6 +220,9 @@ fun CalendarScreen(
                                     title = event.title,
                                     rangeLabel = item.rangeLabel,
                                     onClick = { onEventClick(event) },
+                                    modifier = Modifier.animateItem(
+                                        placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                                    ),
                                 )
                             } else {
                                 EventTimelineRow(
@@ -229,6 +234,9 @@ fun CalendarScreen(
                                     tintKey = event.colorKey,
                                     isTask = false,
                                     onClick = { onEventClick(event) },
+                                    modifier = Modifier.animateItem(
+                                        placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                                    ),
                                 )
                             }
                         }
@@ -243,6 +251,9 @@ fun CalendarScreen(
                                 tintKey = t.colorKey,
                                 isTask = true,
                                 onClick = { onTaskClick(t) },
+                                modifier = Modifier.animateItem(
+                                    placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                                ),
                             )
                         }
                     }
@@ -396,6 +407,7 @@ private fun DateStripPill(
     onClick: () -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val bg = if (selected) {
@@ -438,7 +450,10 @@ private fun DateStripPill(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Tab,
-                onClick = onClick,
+                onClick = {
+                    haptics.soft()
+                    onClick()
+                },
             )
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -488,6 +503,7 @@ private fun EventTimelineRow(
     tintKey: String,
     isTask: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
     val cardBg = colors.cardForKey(tintKey)
@@ -496,7 +512,7 @@ private fun EventTimelineRow(
     val pressed by interactionSource.collectIsPressedAsState()
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -598,11 +614,12 @@ private fun BreakTimelineCard(
     title: String,
     rangeLabel: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 60.dp)
             .clip(RoundedCornerShape(24.dp))

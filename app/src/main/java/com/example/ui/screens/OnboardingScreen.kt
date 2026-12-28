@@ -58,6 +58,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.PROFILE_NAME_MAX_LENGTH
 import com.example.ui.components.SwayPrimaryButton
+import com.example.ui.components.swayAnimatedFieldColors
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import kotlinx.coroutines.delay
@@ -208,12 +209,7 @@ fun OnboardingScreen(
                             keyboard?.hide()
                         },
                     ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.borderSubtle,
-                        focusedContainerColor = colors.surfaceCard,
-                        unfocusedContainerColor = colors.surfaceCard,
-                    ),
+                    colors = swayAnimatedFieldColors(isFocused = nameFieldFocused),
                     modifier = Modifier
                         .fillMaxWidth()
                         .onSizeChanged { nameFieldSize = it }

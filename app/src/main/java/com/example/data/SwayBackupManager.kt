@@ -92,6 +92,7 @@ object SwayBackupManager {
                     put("sortGoals", payload.settings.sortGoals.key)
                     put("sortCalendar", payload.settings.sortCalendar.key)
                     put("exactAlarmExplainedOnce", payload.settings.exactAlarmExplainedOnce)
+                    put("hapticsEnabled", payload.settings.hapticsEnabled)
                     put("achEarlyBirdUnlocked", payload.settings.persistedAchievements.earlyBirdUnlocked)
                     put("achTaskMasterUnlocked", payload.settings.persistedAchievements.taskMasterUnlocked)
                     put("achDeepFocusUnlocked", payload.settings.persistedAchievements.deepFocusUnlocked)
@@ -331,6 +332,7 @@ object SwayBackupManager {
             sortGoals = SortOrder.fromKey(settingsObj.optString("sortGoals", SortOrder.NEWEST.key)),
             sortCalendar = SortOrder.fromKey(settingsObj.optString("sortCalendar", SortOrder.NEWEST.key)),
             exactAlarmExplainedOnce = settingsObj.optBoolean("exactAlarmExplainedOnce", false),
+            hapticsEnabled = settingsObj.optBoolean("hapticsEnabled", true),
             persistedAchievements = PersistedAchievements(
                 earlyBirdUnlocked = settingsObj.optBoolean("achEarlyBirdUnlocked", false),
                 taskMasterUnlocked = settingsObj.optBoolean("achTaskMasterUnlocked", false),

@@ -74,16 +74,20 @@ import com.example.ui.ChartBarItem
 import com.example.ui.theme.GradPink
 import com.example.ui.theme.GradPurple
 import com.example.ui.theme.GradYellow
+import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import java.io.File
 
 /** Instant GPU press scale feedback using shared interruptible spring token. */
-fun Modifier.swayPressScale(pressed: Boolean): Modifier = composed {
+fun Modifier.swayPressScale(
+    pressed: Boolean,
+    pressedScale: Float = SwayMotion.PRESS_SCALE_DEFAULT,
+): Modifier = composed {
     val reduceMotion = SwayTheme.reduceMotion
     val scaleState = animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.96f else 1f,
+        targetValue = if (pressed && !reduceMotion) pressedScale else 1f,
         animationSpec = SwayMotion.pressScaleSpec(reduceMotion),
         label = "sway_press_scale",
     )
@@ -118,6 +122,7 @@ fun SwayCircleIconButton(
             .clip(CircleShape)
             .background(bg)
             .border(1.dp, colors.borderSubtle, CircleShape)
+            .swayTapBubble(enabled = true)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
@@ -346,6 +351,7 @@ fun SwayFilterPill(
         Modifier.border(1.dp, colors.borderSubtle, CircleShape)
     }
 
+    val haptics = LocalSwayHaptics.current
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -354,11 +360,15 @@ fun SwayFilterPill(
             .clip(CircleShape)
             .background(bg)
             .then(borderMod)
+            .swayTapBubble(enabled = true)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Tab,
-                onClick = onClick,
+                onClick = {
+                    haptics.soft()
+                    onClick()
+                },
             )
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
@@ -559,7 +569,13 @@ fun SwayVerticalBarChart(
         verticalAlignment = Alignment.Bottom,
     ) {
         bars.forEach { bar ->
-            val rawFraction = bar.fraction.coerceIn(0f, 1f)
+            val targetFraction = bar.fraction.coerceIn(0f, 1f)
+            // Animates smoothly from the bar's PREVIOUS value on data updates (never resets to 0).
+            val animatedBarFraction = animateFloatAsState(
+                targetValue = targetFraction,
+                animationSpec = SwayMotion.barProgressSpec(reduceMotion),
+                label = "sway_vbar_${bar.label}",
+            )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -579,19 +595,17 @@ fun SwayVerticalBarChart(
                         ),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    if (rawFraction > 0.01f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val s = (rawFraction * animFactorState.value).coerceIn(0f, 1f)
-                                    scaleY = s
-                                    alpha = if (s > 0.005f) 1f else 0f
-                                    transformOrigin = TransformOrigin(0.5f, 1f)
-                                }
-                                .background(colors.barVerticalGradient, CircleShape),
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val s = (animatedBarFraction.value * animFactorState.value).coerceIn(0f, 1f)
+                                scaleY = s
+                                alpha = if (s > 0.005f) 1f else 0f
+                                transformOrigin = TransformOrigin(0.5f, 1f)
+                            }
+                            .background(colors.barVerticalGradient, CircleShape),
+                    )
                 }
                 Text(
                     text = bar.label,
@@ -738,19 +752,24 @@ fun SwayFab(
         )
     }
 
+    val haptics = LocalSwayHaptics.current
     Box(
         modifier = modifier
             .testTag(testTag)
-            .swayPressScale(pressed)
+            .swayPressScale(pressed, pressedScale = SwayMotion.PRESS_SCALE_FAB)
             .then(shadowMod)
             .size(56.dp)
             .clip(CircleShape)
             .background(colors.brandFab)
+            .swayTapBubble(enabled = true)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    haptics.soft()
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -1029,24 +1048,37 @@ fun SwayPrimaryButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp),
 ) {
     val colors = SwayTheme.colors
+    val reduceMotion = SwayTheme.reduceMotion
+    val haptics = LocalSwayHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val effectiveEnabled = enabled && !isSaving
+    val animatedAlpha = animateFloatAsState(
+        targetValue = if (effectiveEnabled || isSaving) 1f else 0.4f,
+        animationSpec = SwayMotion.stateSpec(reduceMotion),
+        label = "primary_btn_alpha",
+    )
 
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .swayPressScale(pressed && effectiveEnabled)
             .height(50.dp)
-            .graphicsLayer { alpha = if (effectiveEnabled || isSaving) 1f else 0.4f }
+            .graphicsLayer { alpha = animatedAlpha.value }
             .clip(CircleShape)
             .background(colors.primary)
+            .swayTapBubble(enabled = effectiveEnabled)
             .clickable(
                 enabled = effectiveEnabled,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    if (effectiveEnabled) {
+                        haptics.soft()
+                        onClick()
+                    }
+                },
             )
             .padding(contentPadding),
         contentAlignment = Alignment.Center,

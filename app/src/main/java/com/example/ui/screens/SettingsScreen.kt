@@ -53,12 +53,15 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -116,7 +119,10 @@ import com.example.data.WeekStartDay
 import com.example.data.PendingAvatarMode
 import com.example.data.SwayProfileDraft
 import com.example.ui.components.SwayUserAvatar
+import com.example.ui.components.swayAnimatedBorder
 import com.example.ui.components.swayPressScale
+import com.example.ui.components.swayTapBubble
+import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayPrimary
 import com.example.ui.theme.SwayTextStyles
@@ -149,6 +155,7 @@ fun SettingsScreen(
     onWeekStartChange: (WeekStartDay) -> Unit,
     onTimeFormatChange: (TimeFormatMode) -> Unit,
     onStartScreenChange: (StartScreen) -> Unit,
+    onHapticsChange: (Boolean) -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackupFile: (Uri) -> Unit,
     onConfirmImportBackup: () -> Unit,
@@ -158,6 +165,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
@@ -390,25 +398,33 @@ fun SettingsScreen(
                     }
 
                     // Name field
+                    val nameInteraction = remember { MutableInteractionSource() }
+                    var nameFocused by remember { mutableStateOf(false) }
+                    val nameLabelColor by animateColorAsState(
+                        targetValue = if (nameFocused) (if (colors.isDark) colors.brandPurple else colors.primary) else colors.onSurfaceMuted,
+                        animationSpec = SwayMotion.stateSpec(SwayTheme.reduceMotion),
+                        label = "settings_name_label_col",
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .bringIntoViewRequester(nameRequester)
                             .clip(RoundedCornerShape(16.dp))
                             .background(colors.surface)
-                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                            .swayAnimatedBorder(interactionSource = nameInteraction, cornerRadius = 16.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_name_label),
                             style = SwayTextStyles.labelSm,
-                            color = colors.onSurfaceMuted,
+                            color = nameLabelColor,
                         )
                         BasicTextField(
                             value = draftName,
                             onValueChange = { draftName = it.take(PROFILE_NAME_MAX_LENGTH) },
                             singleLine = true,
+                            interactionSource = nameInteraction,
                             textStyle = SwayTextStyles.bodyLg.copy(
                                 color = colors.onSurface,
                                 fontWeight = FontWeight.Medium,
@@ -428,6 +444,7 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .testTag("settings_name_input")
                                 .onFocusChanged { state ->
+                                    nameFocused = state.isFocused
                                     if (state.isFocused) {
                                         scope.launch { nameRequester.bringIntoView() }
                                     }
@@ -448,20 +465,27 @@ fun SettingsScreen(
                     }
 
                     // Description field with live X/100 counter
+                    val descInteraction = remember { MutableInteractionSource() }
+                    var descFocused by remember { mutableStateOf(false) }
+                    val descLabelColor by animateColorAsState(
+                        targetValue = if (descFocused) (if (colors.isDark) colors.brandPurple else colors.primary) else colors.onSurfaceMuted,
+                        animationSpec = SwayMotion.stateSpec(SwayTheme.reduceMotion),
+                        label = "settings_desc_label_col",
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .bringIntoViewRequester(descRequester)
                             .clip(RoundedCornerShape(16.dp))
                             .background(colors.surface)
-                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                            .swayAnimatedBorder(interactionSource = descInteraction, cornerRadius = 16.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_description_label),
                             style = SwayTextStyles.labelSm,
-                            color = colors.onSurfaceMuted,
+                            color = descLabelColor,
                         )
                         BasicTextField(
                             value = draftDesc,
@@ -469,6 +493,7 @@ fun SettingsScreen(
                             singleLine = false,
                             minLines = 2,
                             maxLines = 4,
+                            interactionSource = descInteraction,
                             textStyle = SwayTextStyles.bodyMd.copy(color = colors.onSurface),
                             cursorBrush = SolidColor(colors.primary),
                             keyboardOptions = KeyboardOptions(
@@ -485,6 +510,7 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .testTag("settings_description_input")
                                 .onFocusChanged { state ->
+                                    descFocused = state.isFocused
                                     if (state.isFocused) {
                                         scope.launch { descRequester.bringIntoView() }
                                     }
@@ -510,24 +536,31 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Inline Save Profile button using the shared disabled/saving rule
+                    // Inline Save Profile button using the shared disabled/saving rule with smooth fade + tap bubble
                     val saveInteraction = remember { MutableInteractionSource() }
                     val savePressed by saveInteraction.collectIsPressedAsState()
+                    val animatedSaveAlpha by animateFloatAsState(
+                        targetValue = if (canSave || isBusy) 1f else 0.4f,
+                        animationSpec = SwayMotion.stateSpec(SwayTheme.reduceMotion),
+                        label = "save_profile_alpha",
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
                             .testTag("settings_save_profile_button")
                             .swayPressScale(savePressed && canSave)
-                            .graphicsLayer { alpha = if (canSave || isBusy) 1f else 0.4f }
+                            .graphicsLayer { alpha = animatedSaveAlpha }
                             .clip(CircleShape)
                             .background(SwayPrimary)
+                            .swayTapBubble(enabled = canSave)
                             .clickable(
                                 enabled = canSave,
                                 interactionSource = saveInteraction,
                                 indication = androidx.compose.material3.ripple(bounded = true),
                                 role = Role.Button,
                             ) {
+                                haptics.soft()
                                 focusManager.clearFocus()
                                 keyboard?.hide()
                                 val trimmedName = draftName.trim().take(PROFILE_NAME_MAX_LENGTH)
@@ -627,6 +660,36 @@ fun SettingsScreen(
                         onClick = { activeSheetName = SettingsSheet.START_SCREEN.name },
                         testTag = "settings_row_start_screen",
                     )
+                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .testTag("settings_row_haptics")
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        SettingsIconBadge(
+                            icon = Icons.Rounded.Vibration,
+                            tint = colors.accentPink,
+                            background = colors.cardPink,
+                        )
+                        Text(
+                            text = "Haptics",
+                            style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.Medium),
+                            color = colors.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = settings.hapticsEnabled,
+                            onCheckedChange = { enabled ->
+                                onHapticsChange(enabled)
+                                if (enabled) haptics.soft()
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = colors.primary),
+                        )
+                    }
                 }
             }
 
@@ -841,15 +904,16 @@ fun SettingsScreen(
                     color = colors.onSurfaceMuted,
                 )
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDeleteAllData()
-                    },
-                    modifier = Modifier.testTag("settings_confirm_delete_all_button"),
-                ) {
+                    confirmButton = {
+                        TextButton(
+                            enabled = !isBusy,
+                            onClick = {
+                                haptics.hard()
+                                showDeleteConfirm = false
+                                onDeleteAllData()
+                            },
+                            modifier = Modifier.testTag("settings_confirm_delete_all_button"),
+                        ) {
                     Text(
                         text = stringResource(R.string.delete),
                         color = dangerColor,

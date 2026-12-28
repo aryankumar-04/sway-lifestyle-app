@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -74,6 +75,9 @@ import com.example.data.SwaySaveRules
 import com.example.ui.FocusSessionDisplayItem
 import com.example.ui.components.SwayFilterPill
 import com.example.ui.components.SwayPrimaryButton
+import com.example.ui.components.swayAnimatedFieldColors
+import com.example.ui.components.swayTapBubble
+import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import kotlinx.coroutines.delay
@@ -136,13 +140,15 @@ private fun QuickCreateTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     Row(
         modifier = modifier
             .testTag("quick_create_${label.lowercase()}")
             .heightIn(min = 60.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(bg)
-            .clickable(role = Role.Button, onClick = onClick)
+            .swayTapBubble(enabled = true)
+            .clickable(role = Role.Button, onClick = { haptics.soft(); onClick() })
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -161,6 +167,7 @@ fun SortOptionsSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     // Distinct dark-theme selected state: lavender tint, #BEA1FF border, filled #BEA1FF radio, readable text.
     val activeBg = if (colors.isDark) Color(0xFFBEA1FF).copy(alpha = 0.22f) else colors.cardLavender
     val activeAccent = if (colors.isDark) Color(0xFFBEA1FF) else colors.primary
@@ -197,6 +204,7 @@ fun SortOptionsSheet(
                         )
                         .semantics { this.selected = active }
                         .clickable(role = Role.RadioButton) {
+                            haptics.soft()
                             onSelect(order)
                             onDismiss()
                         }
@@ -255,6 +263,7 @@ fun FocusTimeSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     var activeTab by rememberSaveable { mutableStateOf("timer") } // "timer" | "manual" | "history"
     val linkableGoals = remember(goals) {
         goals.filter { it.goalType == GoalType.STUDY || it.unit.equals("minutes", ignoreCase = true) || it.unit.equals("hours", ignoreCase = true) }
@@ -265,6 +274,10 @@ fun FocusTimeSheet(
     var manualMinutesText by rememberSaveable { mutableStateOf("") }
     var manualNote by rememberSaveable { mutableStateOf("") }
     var isSavingManual by remember { mutableStateOf(false) }
+    var isCustomMinFocused by remember { mutableStateOf(false) }
+    var isManualMinFocused by remember { mutableStateOf(false) }
+    var isManualNoteFocused by remember { mutableStateOf(false) }
+    var hadRemainingSeconds by remember { mutableStateOf(false) }
 
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(timerState.status) {
@@ -275,6 +288,14 @@ fun FocusTimeSheet(
     }
 
     val remainingSec = timerState.remainingSeconds(nowMs)
+    LaunchedEffect(remainingSec, timerState.status) {
+        if (timerState.status == FocusTimerStatus.RUNNING && remainingSec > 0) {
+            hadRemainingSeconds = true
+        } else if (remainingSec == 0 && hadRemainingSeconds) {
+            hadRemainingSeconds = false
+            haptics.hard()
+        }
+    }
     val presetMinutes = listOf(15, 25, 45, 60)
 
     ModalBottomSheet(
@@ -349,13 +370,10 @@ fun FocusTimeSheet(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.primary,
-                                unfocusedBorderColor = colors.borderSubtle,
-                                focusedContainerColor = colors.surfaceCard,
-                                unfocusedContainerColor = colors.surfaceCard,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
+                            colors = swayAnimatedFieldColors(isFocused = isCustomMinFocused),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { isCustomMinFocused = it.isFocused },
                         )
                         if (linkableGoals.isNotEmpty()) {
                             Text("Link to goal (optional)", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
@@ -447,14 +465,10 @@ fun FocusTimeSheet(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.borderSubtle,
-                            focusedContainerColor = colors.surfaceCard,
-                            unfocusedContainerColor = colors.surfaceCard,
-                        ),
+                        colors = swayAnimatedFieldColors(isFocused = isManualMinFocused),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { isManualMinFocused = it.isFocused }
                             .testTag("focus_manual_minutes_input"),
                     )
                     OutlinedTextField(
@@ -463,13 +477,10 @@ fun FocusTimeSheet(
                         label = { Text("Note (optional)") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.borderSubtle,
-                            focusedContainerColor = colors.surfaceCard,
-                            unfocusedContainerColor = colors.surfaceCard,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
+                        colors = swayAnimatedFieldColors(isFocused = isManualNoteFocused),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { isManualNoteFocused = it.isFocused },
                     )
                     if (linkableGoals.isNotEmpty()) {
                         Text("Link to goal (optional)", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)

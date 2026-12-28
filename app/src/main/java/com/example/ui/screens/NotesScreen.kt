@@ -75,6 +75,8 @@ import com.example.ui.components.SwayEmptyCard
 import com.example.ui.components.SwaySectionHeader
 import com.example.ui.components.SwayTopHeader
 import com.example.ui.components.swayPressScale
+import com.example.ui.theme.LocalSwayHaptics
+import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.contrastInkFor
@@ -99,6 +101,7 @@ fun NotesScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     var managingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
     var renamingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
     var deletingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
@@ -337,6 +340,9 @@ fun NotesScreen(
                     NoteCard(
                         item = item,
                         onClick = { onNoteClick(item.note) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
                     )
                 }
             }
@@ -366,8 +372,11 @@ fun NotesScreen(
                                     .testTag("notebook_row_${nb.name.lowercase().replace(" ", "_")}")
                                     .combinedClickable(
                                         role = Role.Button,
-                                        onClick = { onOpenSubRoute(NotesSubRoute.Notebook(nb.name)) },
-                                        onLongClick = nb.customOption?.let { opt -> { managingNotebook = opt } },
+                                        onClick = {
+                                            haptics.soft()
+                                            onOpenSubRoute(NotesSubRoute.Notebook(nb.name))
+                                        },
+                                        onLongClick = nb.customOption?.let { opt -> { haptics.medium(); managingNotebook = opt } },
                                     )
                                     .heightIn(min = 52.dp)
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -506,6 +515,7 @@ private fun NotesSubScreenContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val subListState = rememberLazyListState()
 
     val title: String
@@ -624,6 +634,7 @@ private fun NotesSubScreenContent(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(role = Role.Button) {
+                                            haptics.soft()
                                             onOpenSubRoute(NotesSubRoute.TagNotes(tc.tag))
                                         }
                                         .heightIn(min = 54.dp)
@@ -683,7 +694,13 @@ private fun NotesSubScreenContent(
                     key = { "sub_note_${it.note.id}" },
                     contentType = { "note_card" },
                 ) { item ->
-                    NoteCard(item = item, onClick = { onNoteClick(item.note) })
+                    NoteCard(
+                        item = item,
+                        onClick = { onNoteClick(item.note) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
+                    )
                 }
             }
         }
@@ -700,6 +717,7 @@ private fun BrowseTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
@@ -712,7 +730,10 @@ private fun BrowseTile(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    haptics.soft()
+                    onClick()
+                },
             )
             .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -748,6 +769,7 @@ private fun BrowseTile(
 private fun NoteCard(
     item: DisplayNoteItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val note = item.note
     val colors = SwayTheme.colors
@@ -760,7 +782,7 @@ private fun NoteCard(
     val pressed by interactionSource.collectIsPressedAsState()
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .testTag("note_card_${note.id}")
             .fillMaxWidth()
             .swayPressScale(pressed)

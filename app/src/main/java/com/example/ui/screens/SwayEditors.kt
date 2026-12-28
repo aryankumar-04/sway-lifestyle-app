@@ -123,6 +123,8 @@ import com.example.ui.components.ColorTintPicker
 import com.example.ui.components.CustomOptionDialog
 import com.example.ui.components.SwayDiscardChangesDialog
 import com.example.ui.components.SwayPrimaryButton
+import com.example.ui.components.swayTapBubble
+import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.contrastInkFor
@@ -141,6 +143,7 @@ internal fun rememberDismissKeyboardOnLargeScroll(
     threshold: Dp = 96.dp,
 ): NestedScrollConnection {
     val density = LocalDensity.current
+    val haptics = LocalSwayHaptics.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val thresholdPx = remember(density, threshold) { with(density) { threshold.toPx() } }
@@ -201,6 +204,7 @@ private fun EditorChrome(
     content: @Composable () -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
@@ -291,6 +295,7 @@ private fun EditorChrome(
                         TextButton(
                             onClick = {
                                 if (topEnabled) {
+                                    haptics.soft()
                                     focusManager.clearFocus()
                                     keyboard?.hide()
                                     onSave()
@@ -300,6 +305,7 @@ private fun EditorChrome(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .graphicsLayer { alpha = if (topEnabled || isSaving) 1f else 0.4f }
+                                .swayTapBubble(enabled = topEnabled)
                                 .testTag("editor_top_save_button"),
                         ) {
                             Text(
@@ -372,6 +378,7 @@ private fun SelectChipRow(
     allowDeselect: Boolean = false,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -392,12 +399,14 @@ private fun SelectChipRow(
                         .clip(CircleShape)
                         .background(bg)
                         .border(1.dp, borderCol, CircleShape)
+                        .swayTapBubble(enabled = true)
                         .combinedClickable(
                             role = Role.RadioButton,
                             onClick = {
+                                haptics.soft()
                                 if (allowDeselect && active) onSelect("") else onSelect(opt)
                             },
-                            onLongClick = onLongClickOption?.let { cb -> { cb(opt) } },
+                            onLongClick = onLongClickOption?.let { cb -> { haptics.medium(); cb(opt) } },
                         )
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
@@ -442,6 +451,7 @@ private fun ToggleSettingRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -455,7 +465,10 @@ private fun ToggleSettingRow(
         Text(title, style = SwayTextStyles.labelLg, color = colors.onSurface)
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                haptics.soft()
+                onCheckedChange(next)
+            },
             colors = SwitchDefaults.colors(checkedTrackColor = colors.primary),
         )
     }
@@ -463,8 +476,12 @@ private fun ToggleSettingRow(
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = SwayTheme.colors.primary,
+    focusedBorderColor = if (SwayTheme.colors.isDark) SwayTheme.colors.brandPurple else SwayTheme.colors.primary,
     unfocusedBorderColor = SwayTheme.colors.borderSubtle,
+    errorBorderColor = Color(0xFFEF4444),
+    focusedLabelColor = if (SwayTheme.colors.isDark) SwayTheme.colors.brandPurple else SwayTheme.colors.primary,
+    unfocusedLabelColor = SwayTheme.colors.onSurfaceMuted,
+    errorLabelColor = Color(0xFFEF4444),
     focusedContainerColor = SwayTheme.colors.surfaceCard,
     unfocusedContainerColor = SwayTheme.colors.surfaceCard,
 )

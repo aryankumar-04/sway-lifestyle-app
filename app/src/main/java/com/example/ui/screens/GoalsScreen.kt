@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,8 @@ import com.example.ui.components.SwayStripedProgressBar
 import com.example.ui.components.SwayTopHeader
 import com.example.ui.components.SwayVerticalBarChart
 import com.example.ui.components.swayPressScale
+import com.example.ui.theme.LocalSwayHaptics
+import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import com.example.ui.theme.SwayTint
@@ -762,8 +765,29 @@ private fun AchievementBadgeCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
+    val reduceMotion = SwayTheme.reduceMotion
+    // Single gentle pop + hard haptic when a locked badge transitions to unlocked.
+    val popScale = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    val prevUnlocked = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(unlocked) }
+    androidx.compose.runtime.LaunchedEffect(unlocked) {
+        if (unlocked && !prevUnlocked.value) {
+            haptics.hard()
+            if (!reduceMotion) {
+                popScale.snapTo(1f)
+                popScale.animateTo(1.12f, SwayMotion.stateSpec(false, 140))
+                popScale.animateTo(1f, SwayMotion.badgePopSpec(false))
+            }
+        }
+        prevUnlocked.value = unlocked
+    }
+
     Column(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = popScale.value
+                scaleY = popScale.value
+            }
             .alpha(if (unlocked) 1f else 0.62f)
             .clip(RoundedCornerShape(24.dp))
             .background(cardBg)

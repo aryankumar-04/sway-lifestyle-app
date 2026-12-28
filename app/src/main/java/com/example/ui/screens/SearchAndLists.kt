@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -82,6 +83,8 @@ import com.example.ui.SearchUiState
 import com.example.ui.components.SwayEmptyCard
 import com.example.ui.components.SwayFab
 import com.example.ui.components.SwayFilterPill
+import com.example.ui.components.swayAnimatedFieldColors
+import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import kotlinx.coroutines.delay
@@ -150,6 +153,7 @@ fun SearchOverlayScreen(
     }
 
     var localQuery by rememberSaveable { mutableStateOf(query) }
+    var isSearchFocused by remember { mutableStateOf(false) }
     val normalizedLocalQuery = localQuery.trim().lowercase()
     val isSearchPending = searchState.isSearching || searchState.settledQuery != normalizedLocalQuery
     val activeFilter = searchState.activeFilter
@@ -215,16 +219,12 @@ fun SearchOverlayScreen(
                         keyboard?.hide()
                     },
                 ),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.primary,
-                    unfocusedBorderColor = colors.borderSubtle,
-                    focusedContainerColor = colors.surfaceCard,
-                    unfocusedContainerColor = colors.surfaceCard,
-                ),
+                colors = swayAnimatedFieldColors(isFocused = isSearchFocused),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp)
                     .focusRequester(focusRequester)
+                    .onFocusChanged { isSearchFocused = it.isFocused }
                     .testTag("global_search_input"),
             )
 
@@ -283,6 +283,9 @@ fun SearchOverlayScreen(
                             icon = Icons.Rounded.Description,
                             tintKey = note.colorKey,
                             onClick = { onNoteClick(note) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                            ),
                         )
                     }
                 }
@@ -303,6 +306,9 @@ fun SearchOverlayScreen(
                             icon = Icons.Rounded.AssignmentTurnedIn,
                             tintKey = task.colorKey,
                             onClick = { onTaskClick(task) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                            ),
                         )
                     }
                 }
@@ -327,6 +333,9 @@ fun SearchOverlayScreen(
                             icon = Icons.Rounded.Event,
                             tintKey = item.event.colorKey,
                             onClick = { onEventClick(item.event) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                            ),
                         )
                     }
                 }
@@ -351,6 +360,9 @@ fun SearchOverlayScreen(
                             icon = Icons.Rounded.Flag,
                             tintKey = goal.colorKey,
                             onClick = { onGoalClick(goal) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                            ),
                         )
                     }
                 }
@@ -366,13 +378,14 @@ private fun SearchRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tintKey: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     query: String = "",
 ) {
     val colors = SwayTheme.colors
     val hlBg = colors.brandPurple.copy(alpha = if (colors.isDark) 0.35f else 0.28f)
     val hlFg = colors.onSurface
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(colors.surfaceCard)
@@ -472,6 +485,9 @@ fun AllActivityScreen(
                             icon = icon,
                             tintKey = entry.colorKey,
                             onClick = { onItemClick(entry) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                            ),
                         )
                     }
                 }
@@ -603,6 +619,9 @@ fun UpcomingEventsScreen(
                     ) { upcoming ->
                         Row(
                             modifier = Modifier
+                                .animateItem(
+                                    placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                                )
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(colors.surfaceCard)

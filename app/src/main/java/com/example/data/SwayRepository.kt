@@ -114,6 +114,10 @@ class SwayRepository(
         preferences.updateStartScreen(screen)
     }
 
+    suspend fun updateHapticsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        preferences.updateHapticsEnabled(enabled)
+    }
+
     suspend fun updateSortNotes(order: SortOrder) = withContext(Dispatchers.IO) {
         preferences.updateSortNotes(order)
     }

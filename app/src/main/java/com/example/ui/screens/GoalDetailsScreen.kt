@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,6 +64,8 @@ import com.example.data.SwaySaveRules
 import com.example.data.formatGoalAmount
 import com.example.ui.components.SwayPrimaryButton
 import com.example.ui.components.SwayStripedProgressBar
+import com.example.ui.components.swayAnimatedFieldColors
+import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 
@@ -80,6 +83,7 @@ fun GoalDetailsScreen(
     onBack: () -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val goal = summary.goal
     var showLogDialog by remember { mutableStateOf(false) }
     var showAddMilestone by remember { mutableStateOf(false) }
@@ -97,6 +101,8 @@ fun GoalDetailsScreen(
             containerColor = colors.surfaceRaised,
             title = { Text("Log progress", style = SwayTextStyles.titleLg, color = colors.onSurface) },
             text = {
+                var amtFocused by remember { mutableStateOf(false) }
+                var noteFocused by remember { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = logAmountText,
@@ -105,7 +111,8 @@ fun GoalDetailsScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        colors = swayAnimatedFieldColors(isFocused = amtFocused),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { amtFocused = it.isFocused },
                     )
                     OutlinedTextField(
                         value = logNote,
@@ -113,7 +120,8 @@ fun GoalDetailsScreen(
                         label = { Text("Note (optional)") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        colors = swayAnimatedFieldColors(isFocused = noteFocused),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { noteFocused = it.isFocused },
                     )
                 }
             },
@@ -146,13 +154,15 @@ fun GoalDetailsScreen(
             containerColor = colors.surfaceRaised,
             title = { Text("Add milestone", style = SwayTextStyles.titleLg, color = colors.onSurface) },
             text = {
+                var msFocused by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = milestoneTitle,
                     onValueChange = { milestoneTitle = it.take(80) },
                     label = { Text("Milestone title") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    colors = swayAnimatedFieldColors(isFocused = msFocused),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { msFocused = it.isFocused },
                 )
             },
             confirmButton = {
@@ -372,7 +382,10 @@ fun GoalDetailsScreen(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(CircleShape)
-                                        .clickable(role = Role.Checkbox) { onToggleMilestone(m) },
+                                        .clickable(role = Role.Checkbox) {
+                                            haptics.soft()
+                                            onToggleMilestone(m)
+                                        },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Box(
@@ -397,12 +410,12 @@ fun GoalDetailsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (idx > 0) {
-                                    IconButton(onClick = { onSwapMilestones(m, summary.milestones[idx - 1]) }) {
+                                    IconButton(onClick = { haptics.soft(); onSwapMilestones(m, summary.milestones[idx - 1]) }) {
                                         Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = colors.onSurfaceMuted, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (idx < summary.milestones.lastIndex) {
-                                    IconButton(onClick = { onSwapMilestones(m, summary.milestones[idx + 1]) }) {
+                                    IconButton(onClick = { haptics.soft(); onSwapMilestones(m, summary.milestones[idx + 1]) }) {
                                         Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = colors.onSurfaceMuted, modifier = Modifier.size(18.dp))
                                     }
                                 }

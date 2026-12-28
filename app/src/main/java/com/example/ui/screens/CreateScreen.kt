@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,6 +86,7 @@ import com.example.ui.components.SwaySectionHeader
 import com.example.ui.components.SwayStripedProgressBar
 import com.example.ui.components.SwayTopHeader
 import com.example.ui.components.swayPressScale
+import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 
@@ -537,18 +542,30 @@ fun CreateScreen(
                             color = colors.seeAll,
                         )
                     }
-                    Text(
-                        text = "\u201C${quote.text}\u201D",
-                        style = SwayTextStyles.bodyMd.copy(fontStyle = FontStyle.Italic),
-                        color = colors.onSurface,
-                    )
-                    Text(
-                        text = "\u2014 ${quote.author}",
-                        style = SwayTextStyles.labelMd,
-                        color = colors.onSurfaceMuted,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    val reduceMotion = SwayTheme.reduceMotion
+                    AnimatedContent(
+                        targetState = quote,
+                        transitionSpec = {
+                            fadeIn(SwayMotion.fadeSpec(reduceMotion, SwayMotion.QUOTE_FADE_MS)) togetherWith
+                                fadeOut(SwayMotion.fadeSpec(reduceMotion, SwayMotion.STATE_TRANSITION_MS))
+                        },
+                        label = "daily_quote_fade",
+                    ) { activeQuote ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "\u201C${activeQuote.text}\u201D",
+                                style = SwayTextStyles.bodyMd.copy(fontStyle = FontStyle.Italic),
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = "\u2014 ${activeQuote.author}",
+                                style = SwayTextStyles.labelMd,
+                                color = colors.onSurfaceMuted,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +55,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -81,10 +87,15 @@ import com.example.data.TaskEntity
 import com.example.ui.DisplayUpcomingEvent
 import com.example.ui.SearchFilter
 import com.example.ui.SearchUiState
+import com.example.ui.components.LocalSwayActionOverlay
+import com.example.ui.components.QuickActionMenuRequest
+import com.example.ui.components.SelectionDomain
 import com.example.ui.components.SwayEmptyCard
 import com.example.ui.components.SwayFab
 import com.example.ui.components.SwayFilterPill
+import com.example.ui.components.SwaySelectionCheckBadge
 import com.example.ui.components.swayAnimatedFieldColors
+import com.example.ui.components.swaySelectableCardBorder
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
@@ -508,11 +519,41 @@ fun AllGoalsScreen(
     contentPadding: PaddingValues,
     onGoalClick: (GoalProgressSummary) -> Unit,
     onQuickLog: (GoalProgressSummary) -> Unit,
+    onTogglePin: (GoalProgressSummary) -> Unit,
+    onRequestDeleteGoal: (GoalProgressSummary) -> Unit,
+    selectionMode: Boolean,
+    selectedGoalIds: Set<Long>,
+    onStartSelect: (Long) -> Unit,
+    onToggleSelect: (Long) -> Unit,
     onAddGoal: () -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = SwayTheme.colors
-    BackHandler(onBack = onBack)
+    val actionOverlay = LocalSwayActionOverlay.current
+    val openGoalMenu: (GoalProgressSummary, Rect) -> Unit = { summary, bounds ->
+        actionOverlay?.show(
+            QuickActionMenuRequest(
+                domain = SelectionDomain.GOALS,
+                itemId = summary.goal.id,
+                itemLabel = summary.goal.title,
+                anchorBoundsInRoot = bounds,
+                isPinned = summary.goal.isPinned,
+                showPin = true,
+                onTogglePin = { onTogglePin(summary) },
+                onSelect = { onStartSelect(summary.goal.id) },
+                onDeleteRequest = { onRequestDeleteGoal(summary) },
+                cardPreview = {
+                    GoalRowCard(
+                        summary = summary,
+                        onClick = {},
+                        onQuickLog = {},
+                        isPreview = true,
+                    )
+                },
+            ),
+        )
+    }
+    BackHandler(enabled = !selectionMode, onBack = onBack)
 
     Box(modifier = Modifier.fillMaxSize().background(colors.surface), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -521,16 +562,20 @@ fun AllGoalsScreen(
                 .fillMaxSize()
                 .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = colors.onSurface)
+            if (!selectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = colors.onSurface)
+                    }
+                    Text("All Goals", style = SwayTextStyles.titleLg, color = colors.onSurface)
+                    Spacer(modifier = Modifier.size(48.dp))
                 }
-                Text("All Goals", style = SwayTextStyles.titleLg, color = colors.onSurface)
-                Spacer(modifier = Modifier.size(48.dp))
+            } else {
+                Spacer(modifier = Modifier.size(64.dp))
             }
             LazyColumn(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 100.dp),
@@ -547,43 +592,83 @@ fun AllGoalsScreen(
                         )
                     }
                 } else {
+                    val pinned = goals.filter { it.goal.isPinned }
+                    val unpinned = goals.filter { !it.goal.isPinned }
+                    if (pinned.isNotEmpty()) {
+                        item(key = "ag_pinned_header", contentType = "section_heading") {
+                            Text("Pinned", style = SwayTextStyles.titleMd, color = colors.onSurface)
+                        }
+                        items(
+                            items = pinned,
+                            key = { "ag_pinned_${it.goal.id}" },
+                            contentType = { "goal_card" },
+                        ) { summary ->
+                            val isSelected = summary.goal.id in selectedGoalIds
+                            GoalRowCard(
+                                summary = summary,
+                                onClick = { if (selectionMode) onToggleSelect(summary.goal.id) else onGoalClick(summary) },
+                                onQuickLog = { onQuickLog(summary) },
+                                onLongClick = { bounds -> if (selectionMode) onToggleSelect(summary.goal.id) else openGoalMenu(summary, bounds) },
+                                selectionMode = selectionMode,
+                                isSelected = isSelected,
+                            )
+                        }
+                    }
+                    if (pinned.isNotEmpty() && unpinned.isNotEmpty()) {
+                        item(key = "ag_other_header", contentType = "section_heading") {
+                            Text("All Goals", style = SwayTextStyles.titleMd, color = colors.onSurface)
+                        }
+                    }
                     items(
-                        items = goals,
+                        items = unpinned,
                         key = { "ag_${it.goal.id}" },
                         contentType = { "goal_card" },
                     ) { summary ->
+                        val isSelected = summary.goal.id in selectedGoalIds
                         GoalRowCard(
                             summary = summary,
-                            onClick = { onGoalClick(summary) },
+                            onClick = { if (selectionMode) onToggleSelect(summary.goal.id) else onGoalClick(summary) },
                             onQuickLog = { onQuickLog(summary) },
+                            onLongClick = { bounds -> if (selectionMode) onToggleSelect(summary.goal.id) else openGoalMenu(summary, bounds) },
+                            selectionMode = selectionMode,
+                            isSelected = isSelected,
                         )
                     }
                 }
             }
         }
 
-        SwayFab(
-            icon = Icons.Rounded.Add,
-            contentDescription = stringResource(R.string.cd_add_goal),
-            onClick = onAddGoal,
-            testTag = "all_goals_add_fab",
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-        )
+        if (!selectionMode) {
+            SwayFab(
+                icon = Icons.Rounded.Add,
+                contentDescription = stringResource(R.string.cd_add_goal),
+                onClick = onAddGoal,
+                testTag = "all_goals_add_fab",
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun UpcomingEventsScreen(
     events: List<DisplayUpcomingEvent>,
     contentPadding: PaddingValues,
     onEventClick: (EventEntity) -> Unit,
+    onRequestDeleteEvent: (EventEntity) -> Unit,
+    selectionMode: Boolean,
+    selectedEventIds: Set<Long>,
+    onStartSelect: (Long) -> Unit,
+    onToggleSelect: (Long) -> Unit,
     onAddEvent: () -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = SwayTheme.colors
-    BackHandler(onBack = onBack)
+    val actionOverlay = LocalSwayActionOverlay.current
+    BackHandler(enabled = !selectionMode, onBack = onBack)
 
     Box(modifier = Modifier.fillMaxSize().background(colors.surface), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -592,16 +677,20 @@ fun UpcomingEventsScreen(
                 .fillMaxSize()
                 .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = colors.onSurface)
+            if (!selectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = colors.onSurface)
+                    }
+                    Text("Upcoming Events", style = SwayTextStyles.titleLg, color = colors.onSurface)
+                    Spacer(modifier = Modifier.size(48.dp))
                 }
-                Text("Upcoming Events", style = SwayTextStyles.titleLg, color = colors.onSurface)
-                Spacer(modifier = Modifier.size(48.dp))
+            } else {
+                Spacer(modifier = Modifier.size(64.dp))
             }
             LazyColumn(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 100.dp),
@@ -623,75 +712,133 @@ fun UpcomingEventsScreen(
                         key = { "ue_${it.event.id}" },
                         contentType = { "upcoming_event_row" },
                     ) { upcoming ->
+                        val isSelected = upcoming.event.id in selectedEventIds
+                        var coordsRef by remember { mutableStateOf<LayoutCoordinates?>(null) }
                         Row(
                             modifier = Modifier
                                 .animateItem(
                                     placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
                                 )
+                                .onGloballyPositioned { coordsRef = it }
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(colors.surfaceCard)
-                                .border(
-                                    width = if (colors.isDark) 1.dp else 0.dp,
-                                    color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
-                                    shape = RoundedCornerShape(20.dp),
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.swaySelectableCardBorder(selected = true, accentColor = colors.pinIconColor, cornerRadiusDp = 20)
+                                    } else {
+                                        Modifier.border(
+                                            width = if (colors.isDark) 1.dp else 0.dp,
+                                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                                            shape = RoundedCornerShape(20.dp),
+                                        )
+                                    },
                                 )
-                                .clickable(role = Role.Button) { onEventClick(upcoming.event) }
+                                .combinedClickable(
+                                    role = Role.Button,
+                                    onClick = { if (selectionMode) onToggleSelect(upcoming.event.id) else onEventClick(upcoming.event) },
+                                    onLongClick = {
+                                        if (selectionMode) {
+                                            onToggleSelect(upcoming.event.id)
+                                        } else {
+                                            val rect = coordsRef?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
+                                            actionOverlay?.show(
+                                                QuickActionMenuRequest(
+                                                    domain = SelectionDomain.CALENDAR,
+                                                    itemId = upcoming.event.id,
+                                                    itemLabel = upcoming.event.title,
+                                                    anchorBoundsInRoot = rect,
+                                                    isPinned = false,
+                                                    showPin = false,
+                                                    onTogglePin = null,
+                                                    onSelect = { onStartSelect(upcoming.event.id) },
+                                                    onDeleteRequest = { onRequestDeleteEvent(upcoming.event) },
+                                                    cardPreview = {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .background(colors.surfaceCard)
+                                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                        ) {
+                                                            Text(
+                                                                text = upcoming.event.title,
+                                                                style = SwayTextStyles.labelLg,
+                                                                color = colors.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                    },
+                                                ),
+                                            )
+                                        }
+                                    },
+                                )
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (colors.isDark) colors.surfaceRaised else colors.surface)
-                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text(upcoming.monthShort, style = SwayTextStyles.labelSm, color = colors.onSurfaceMuted)
-                                Text(
-                                    upcoming.dayNumber,
-                                    style = SwayTextStyles.labelMd.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-                                    color = colors.onSurface,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = upcoming.event.title,
-                                    style = SwayTextStyles.labelLg,
-                                    color = colors.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (upcoming.event.notes.isNotBlank()) {
+                                Column(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (colors.isDark) colors.surfaceRaised else colors.surface)
+                                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(upcoming.monthShort, style = SwayTextStyles.labelSm, color = colors.onSurfaceMuted)
                                     Text(
-                                        text = upcoming.event.notes,
-                                        style = SwayTextStyles.bodySm,
-                                        color = colors.onSurfaceMuted,
-                                        maxLines = 2,
+                                        upcoming.dayNumber,
+                                        style = SwayTextStyles.labelMd.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                                        color = colors.onSurface,
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = upcoming.event.title,
+                                        style = SwayTextStyles.labelLg,
+                                        color = colors.onSurface,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (upcoming.event.notes.isNotBlank()) {
+                                        Text(
+                                            text = upcoming.event.notes,
+                                            style = SwayTextStyles.bodySm,
+                                            color = colors.onSurfaceMuted,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                             Column(
                                 horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                if (upcoming.event.reminderOffsetMinutes != null) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Alarm,
-                                        contentDescription = "Reminder set",
-                                        tint = colors.accentForKey(upcoming.event.colorKey),
-                                        modifier = Modifier.size(14.dp),
+                                if (selectionMode) {
+                                    SwaySelectionCheckBadge(selected = isSelected)
+                                } else {
+                                    if (upcoming.event.reminderOffsetMinutes != null) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Alarm,
+                                            contentDescription = "Reminder set",
+                                            tint = colors.accentForKey(upcoming.event.colorKey),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = upcoming.startTimeText,
+                                        style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                                        color = colors.onSurfaceMuted,
                                     )
                                 }
-                                Text(
-                                    text = upcoming.startTimeText,
-                                    style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
-                                    color = colors.onSurfaceMuted,
-                                )
                             }
                         }
                     }

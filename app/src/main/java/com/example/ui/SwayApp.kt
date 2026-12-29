@@ -30,13 +30,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -96,11 +100,18 @@ import com.example.data.StartScreen
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
 import com.example.notifications.SwayAlarmScheduler
+import com.example.ui.components.LocalSwayActionOverlay
 import com.example.ui.components.LocalSwayAvatar
+import com.example.ui.components.QuickActionMenuRequest
+import com.example.ui.components.SelectionDomain
+import com.example.ui.components.SwayActionOverlayController
 import com.example.ui.components.SwayAvatarData
 import com.example.ui.components.SwayBottomUndoToastHost
+import com.example.ui.components.SwayDeleteConfirmDialog
 import com.example.ui.components.SwayFab
 import com.example.ui.components.SwayFloatingBottomNav
+import com.example.ui.components.SwayQuickActionOverlay
+import com.example.ui.components.SwaySelectionTopBar
 import com.example.ui.components.SwayTab
 import com.example.ui.components.SwayToastKind
 import com.example.ui.components.SwayToastPayload
@@ -152,6 +163,14 @@ private sealed interface ActiveOverlay {
 
 private enum class ActiveSheet {
     QUICK_CREATE, SORT_NOTES, SORT_TASKS, SORT_GOALS, SORT_CALENDAR, FOCUS_TIME
+}
+
+private sealed interface PendingDeleteAction {
+    data class SingleNote(val note: NoteEntity) : PendingDeleteAction
+    data class SingleTask(val task: TaskEntity) : PendingDeleteAction
+    data class SingleEvent(val event: EventEntity) : PendingDeleteAction
+    data class SingleGoal(val goal: GoalEntity) : PendingDeleteAction
+    data class Bulk(val domain: SelectionDomain, val ids: Set<Long>) : PendingDeleteAction
 }
 
 private fun StartScreen.toSwayTab(): SwayTab = when (this) {
@@ -252,6 +271,43 @@ fun SwayApp(
         var overlayOrigin by remember { mutableStateOf<TransformOrigin?>(null) }
         var editorOpenedFromFab by remember { mutableStateOf(false) }
 
+        var quickActionRequest by remember { mutableStateOf<QuickActionMenuRequest?>(null) }
+        val actionOverlayController = remember {
+            SwayActionOverlayController { req -> quickActionRequest = req }
+        }
+        var selectionDomain by remember { mutableStateOf<SelectionDomain?>(null) }
+        var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+        var pendingDelete by remember { mutableStateOf<PendingDeleteAction?>(null) }
+        val isSelecting = selectionDomain != null && selectedIds.isNotEmpty()
+        val clearSelection: () -> Unit = remember {
+            {
+                selectionDomain = null
+                selectedIds = emptySet()
+            }
+        }
+        val startSelection: (SelectionDomain, Long) -> Unit = remember {
+            { domain, id ->
+                selectionDomain = domain
+                selectedIds = setOf(id)
+            }
+        }
+        val toggleSelection: (SelectionDomain, Long) -> Unit = remember {
+            { domain, id ->
+                if (selectionDomain != domain) {
+                    selectionDomain = domain
+                    selectedIds = setOf(id)
+                } else {
+                    val next = if (id in selectedIds) selectedIds - id else selectedIds + id
+                    if (next.isEmpty()) {
+                        selectionDomain = null
+                        selectedIds = emptySet()
+                    } else {
+                        selectedIds = next
+                    }
+                }
+            }
+        }
+
         val swayHaptics = rememberSwayHaptics(chromeState.settings.hapticsEnabled)
         val pagerScope = rememberCoroutineScope()
         val reduceMotion = SwayTheme.reduceMotion
@@ -265,6 +321,8 @@ fun SwayApp(
         LaunchedEffect(pagerState.settledPage, chromeState.isReady) {
             if (chromeState.isReady && pagerState.settledPage != lastHapticPage) {
                 lastHapticPage = pagerState.settledPage
+                quickActionRequest = null
+                clearSelection()
                 swayHaptics.medium()
             }
         }
@@ -450,9 +508,16 @@ fun SwayApp(
             }
         }
 
+        // System back exits multi-select mode cleanly before navigating away.
+        BackHandler(
+            enabled = isSelecting && quickActionRequest == null && pendingDelete == null && !imeVisible,
+        ) {
+            clearSelection()
+        }
+
         // System back handler for everything else
         BackHandler(
-            enabled = !insideNotesSub && !insideSettings && !insideOriginOverlay && (imeVisible || activeSheet != null || activeOverlay != null || pendingCropPhotoUri != null || selectedTab != SwayTab.CREATE),
+            enabled = !insideNotesSub && !insideSettings && !insideOriginOverlay && !isSelecting && quickActionRequest == null && (imeVisible || activeSheet != null || activeOverlay != null || pendingCropPhotoUri != null || selectedTab != SwayTab.CREATE),
         ) {
             when {
                 imeVisible -> {
@@ -757,7 +822,46 @@ fun SwayApp(
         }
         val showComingSoon = remember(viewModel) { { viewModel.showComingSoon() } }
 
-        val bottomChromeVisible = activeOverlay == null && !showSettings && pendingCropPhotoUri == null && chromeState.settings.hasCompletedOnboarding && !imeVisible
+        val bottomChromeVisible = activeOverlay == null && !showSettings && pendingCropPhotoUri == null && chromeState.settings.hasCompletedOnboarding && !imeVisible && !isSelecting
+
+        // Delete confirmation dialog (NO haptic on confirm inside dialog; single soft haptic already fired on Delete tap).
+        pendingDelete?.let { action ->
+            val (title, body, itemName) = when (action) {
+                is PendingDeleteAction.SingleNote -> Triple("Delete this note?", "\"${action.note.title.ifBlank { "Untitled" }}\" will be deleted.", action.note.title)
+                is PendingDeleteAction.SingleTask -> Triple("Delete this task?", "\"${action.task.title.ifBlank { "Untitled" }}\" will be deleted.", action.task.title)
+                is PendingDeleteAction.SingleEvent -> Triple("Delete this event?", "\"${action.event.title.ifBlank { "Untitled" }}\" will be deleted.", action.event.title)
+                is PendingDeleteAction.SingleGoal -> Triple("Delete this goal?", "\"${action.goal.title.ifBlank { "Untitled" }}\" will be deleted.", action.goal.title)
+                is PendingDeleteAction.Bulk -> {
+                    val count = action.ids.size
+                    val t = if (count == 1) "Delete 1 item?" else "Delete $count items?"
+                    Triple(t, "You can restore them from the Undo toast.", "$count items")
+                }
+            }
+            SwayDeleteConfirmDialog(
+                itemName = itemName,
+                title = title,
+                body = body,
+                onConfirm = {
+                    pendingDelete = null
+                    when (action) {
+                        is PendingDeleteAction.SingleNote -> viewModel.deleteNote(action.note)
+                        is PendingDeleteAction.SingleTask -> viewModel.deleteTask(action.task)
+                        is PendingDeleteAction.SingleEvent -> viewModel.deleteEvent(action.event)
+                        is PendingDeleteAction.SingleGoal -> viewModel.deleteGoal(action.goal)
+                        is PendingDeleteAction.Bulk -> {
+                            clearSelection()
+                            when (action.domain) {
+                                SelectionDomain.NOTES -> viewModel.deleteNotes(action.ids)
+                                SelectionDomain.TASKS -> viewModel.deleteTasks(action.ids)
+                                SelectionDomain.GOALS -> viewModel.deleteGoals(action.ids)
+                                SelectionDomain.CALENDAR -> viewModel.deleteEvents(action.ids)
+                            }
+                        }
+                    }
+                },
+                onDismiss = { pendingDelete = null },
+            )
+        }
 
         if (showExactAlarmDialog) {
             AlertDialog(
@@ -795,9 +899,12 @@ fun SwayApp(
             )
         }
 
+        val systemBarsPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+
         CompositionLocalProvider(
             LocalSwayAvatar provides avatarData,
             LocalSwayHaptics provides swayHaptics,
+            LocalSwayActionOverlay provides actionOverlayController,
         ) {
             Scaffold(
                 modifier = Modifier
@@ -837,18 +944,20 @@ fun SwayApp(
                         }
                     } else if (!chromeState.settings.hasCompletedOnboarding || !createReadyForHome) {
                         OnboardingScreen(
-                            contentPadding = innerPadding,
+                            systemBarsPadding = systemBarsPadding,
                             imeVisible = imeVisible,
                             onComplete = viewModel::completeOnboarding,
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            // Disable tab swiping when inside a Notes sub-screen or any overlay/sheet.
+                            // Disable tab swiping when inside a Notes sub-screen, selecting, quick menu, or any overlay/sheet.
                             val allowTabSwipe = activeOverlay == null &&
                                 !showSettings &&
                                 activeSheet == null &&
                                 pendingCropPhotoUri == null &&
                                 !imeVisible &&
+                                !isSelecting &&
+                                quickActionRequest == null &&
                                 !(selectedTab == SwayTab.NOTES && notesSubRoute != NotesSubRoute.Root)
 
                             HorizontalPager(
@@ -902,6 +1011,12 @@ fun SwayApp(
                                                 onOpenSubRoute = { route -> notesSubRoute = route },
                                                 onSharedClick = showComingSoon,
                                                 onNoteClick = { note -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
+                                                onTogglePin = viewModel::toggleNotePinned,
+                                                onRequestDeleteNote = { note -> pendingDelete = PendingDeleteAction.SingleNote(note) },
+                                                selectionMode = selectionDomain == SelectionDomain.NOTES && isSelecting,
+                                                selectedNoteIds = if (selectionDomain == SelectionDomain.NOTES) selectedIds else emptySet(),
+                                                onStartSelect = { id -> startSelection(SelectionDomain.NOTES, id) },
+                                                onToggleSelect = { id -> toggleSelection(SelectionDomain.NOTES, id) },
                                                 onAddNote = { preselectNb -> openNewNote("", "", preselectNb, "", "lavender") },
                                                 onRenameNotebook = viewModel::renameNotebook,
                                                 onDeleteNotebook = viewModel::deleteNotebook,
@@ -929,6 +1044,12 @@ fun SwayApp(
                                                 if (willComplete) swayHaptics.hard() else swayHaptics.soft()
                                                 viewModel.quickLogGoal(summary)
                                             },
+                                            onTogglePin = { summary -> viewModel.toggleGoalPinned(summary.goal) },
+                                            onRequestDeleteGoal = { summary -> pendingDelete = PendingDeleteAction.SingleGoal(summary.goal) },
+                                            selectionMode = selectionDomain == SelectionDomain.GOALS && isSelecting,
+                                            selectedGoalIds = if (selectionDomain == SelectionDomain.GOALS) selectedIds else emptySet(),
+                                            onStartSelect = { id -> startSelection(SelectionDomain.GOALS, id) },
+                                            onToggleSelect = { id -> toggleSelection(SelectionDomain.GOALS, id) },
                                             onSeeAllGoals = openAllGoals,
                                             onAddGoal = openNewGoal,
                                             onFocusCardClick = openFocusSheet,
@@ -949,6 +1070,12 @@ fun SwayApp(
                                             onShiftWeek = viewModel::shiftTasksWeek,
                                             onToggleDone = viewModel::toggleTaskDone,
                                             onTaskClick = { task -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                            onTogglePin = viewModel::toggleTaskPinned,
+                                            onRequestDeleteTask = { task -> pendingDelete = PendingDeleteAction.SingleTask(task) },
+                                            selectionMode = selectionDomain == SelectionDomain.TASKS && isSelecting,
+                                            selectedTaskIds = if (selectionDomain == SelectionDomain.TASKS) selectedIds else emptySet(),
+                                            onStartSelect = { id -> startSelection(SelectionDomain.TASKS, id) },
+                                            onToggleSelect = { id -> toggleSelection(SelectionDomain.TASKS, id) },
                                             onAddTask = openNewTask,
                                             contentPadding = innerPadding,
                                         )
@@ -964,6 +1091,11 @@ fun SwayApp(
                                             onSelectDay = viewModel::selectCalendarDay,
                                             onEventClick = { event -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
                                             onTaskClick = { task -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                            onRequestDeleteEvent = { event -> pendingDelete = PendingDeleteAction.SingleEvent(event) },
+                                            selectionMode = selectionDomain == SelectionDomain.CALENDAR && isSelecting,
+                                            selectedEventIds = if (selectionDomain == SelectionDomain.CALENDAR) selectedIds else emptySet(),
+                                            onStartSelect = { id -> startSelection(SelectionDomain.CALENDAR, id) },
+                                            onToggleSelect = { id -> toggleSelection(SelectionDomain.CALENDAR, id) },
                                             onSeeAllUpcoming = openUpcomingEvents,
                                             onAddEvent = openNewEvent,
                                             contentPadding = innerPadding,
@@ -972,11 +1104,12 @@ fun SwayApp(
                                 }
                             }
 
-                            // Contextual FAB above bottom navigation (hidden inside Tags list where adding a note isn't primary)
+                            // Contextual FAB above bottom navigation (hidden inside Tags list and during multi-select)
                             val showFab = activeOverlay == null &&
                                 !showSettings &&
                                 pendingCropPhotoUri == null &&
                                 !imeVisible &&
+                                !isSelecting &&
                                 selectedTab in FAB_TABS &&
                                 !(selectedTab == SwayTab.NOTES && notesSubRoute == NotesSubRoute.Tags)
 
@@ -1025,7 +1158,7 @@ fun SwayApp(
                             }
 
                             // Floating bottom navigation bar with real-time liquid bubble following the pager!
-                            if (activeOverlay == null && !showSettings && pendingCropPhotoUri == null && !imeVisible) {
+                            if (activeOverlay == null && !showSettings && pendingCropPhotoUri == null && !imeVisible && !isSelecting) {
                                 SwayFloatingBottomNav(
                                     selectedTab = selectedTab,
                                     pagerPositionProvider = {
@@ -1144,9 +1277,11 @@ fun SwayApp(
 
                             // Unified 280ms transition family expanding from the exact tapped element bounds
                             // (search icon, bell icon, New Note/Task cards, or FAB) and shrinking back into it.
+                            // SizeTransform is disabled (.using(null)) so AnimatedContent never grows from 0x0 at TopStart.
                             val fabOrigin = TransformOrigin(0.88f, 0.86f)
                             AnimatedContent(
                                 targetState = activeOverlay,
+                                contentAlignment = Alignment.Center,
                                 transitionSpec = {
                                     val candidate = targetState ?: initialState
                                     val explicitOrigin = overlayOrigin
@@ -1168,20 +1303,22 @@ fun SwayApp(
                                         transformOrigin = origin,
                                         animationSpec = scaleSpec,
                                     ) + fadeOut(animationSpec = fadeSpec)
-                                    enter togetherWith exit
+                                    (enter togetherWith exit).using(null)
                                 },
                                 label = "overlay_transition",
-                                modifier = Modifier.graphicsLayer {
-                                    val bp = overlayBackProgress
-                                    val origin = overlayOrigin
-                                    if (bp > 0f && origin != null) {
-                                        val s = 1f - bp * 0.12f
-                                        scaleX = s
-                                        scaleY = s
-                                        transformOrigin = origin
-                                        alpha = 1f - bp * 0.20f
-                                    }
-                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val bp = overlayBackProgress
+                                        val origin = overlayOrigin
+                                        if (bp > 0f && origin != null) {
+                                            val s = 1f - bp * 0.12f
+                                            scaleX = s
+                                            scaleY = s
+                                            transformOrigin = origin
+                                            alpha = 1f - bp * 0.20f
+                                        }
+                                    },
                             ) { ov ->
                                 when (ov) {
                                 null -> Unit
@@ -1226,8 +1363,14 @@ fun SwayApp(
                                             if (willComplete) swayHaptics.hard() else swayHaptics.soft()
                                             viewModel.quickLogGoal(summary)
                                         },
+                                        onTogglePin = { summary -> viewModel.toggleGoalPinned(summary.goal) },
+                                        onRequestDeleteGoal = { summary -> pendingDelete = PendingDeleteAction.SingleGoal(summary.goal) },
+                                        selectionMode = selectionDomain == SelectionDomain.GOALS && isSelecting,
+                                        selectedGoalIds = if (selectionDomain == SelectionDomain.GOALS) selectedIds else emptySet(),
+                                        onStartSelect = { id -> startSelection(SelectionDomain.GOALS, id) },
+                                        onToggleSelect = { id -> toggleSelection(SelectionDomain.GOALS, id) },
                                         onAddGoal = openNewGoal,
-                                        onBack = { activeOverlay = null },
+                                        onBack = { clearSelection(); activeOverlay = null },
                                     )
                                 }
                                 ActiveOverlay.UpcomingEvents -> {
@@ -1236,8 +1379,13 @@ fun SwayApp(
                                         events = calendarState.allUpcomingEvents,
                                         contentPadding = overlayPadding,
                                         onEventClick = { ev -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(ev, isNew = false) } },
+                                        onRequestDeleteEvent = { ev -> pendingDelete = PendingDeleteAction.SingleEvent(ev) },
+                                        selectionMode = selectionDomain == SelectionDomain.CALENDAR && isSelecting,
+                                        selectedEventIds = if (selectionDomain == SelectionDomain.CALENDAR) selectedIds else emptySet(),
+                                        onStartSelect = { id -> startSelection(SelectionDomain.CALENDAR, id) },
+                                        onToggleSelect = { id -> toggleSelection(SelectionDomain.CALENDAR, id) },
                                         onAddEvent = openNewEvent,
-                                        onBack = { activeOverlay = null },
+                                        onBack = { clearSelection(); activeOverlay = null },
                                     )
                                 }
                                 ActiveOverlay.UpcomingReminders -> {
@@ -1385,6 +1533,34 @@ fun SwayApp(
                             }
                         }
                     }
+
+                    // Multi-select top bar (shown across tabs and AllGoals/UpcomingEvents overlays; no bulk pin)
+                    if (isSelecting && quickActionRequest == null && (activeOverlay == null || activeOverlay is ActiveOverlay.AllGoals || activeOverlay is ActiveOverlay.UpcomingEvents)) {
+                        val activeDomain = selectionDomain
+                        SwaySelectionTopBar(
+                            selectedCount = selectedIds.size,
+                            onClose = clearSelection,
+                            onDeleteClick = {
+                                if (activeDomain != null && selectedIds.isNotEmpty()) {
+                                    pendingDelete = PendingDeleteAction.Bulk(activeDomain, selectedIds.toSet())
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .widthIn(max = 600.dp)
+                                .padding(
+                                    start = 20.dp,
+                                    end = 20.dp,
+                                    top = innerPadding.calculateTopPadding() + 12.dp,
+                                ),
+                        )
+                    }
+
+                    // Full-screen dim + lifted card + contextual quick-action menu overlay
+                    SwayQuickActionOverlay(
+                        request = quickActionRequest,
+                        onDismiss = { quickActionRequest = null },
+                    )
 
                     // Glass-style top-right toast ("Coming soon" & errors only)
                     SwayTopToastHost(

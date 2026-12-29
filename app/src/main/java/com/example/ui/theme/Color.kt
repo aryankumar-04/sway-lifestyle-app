@@ -18,15 +18,18 @@ val GradPurple = Color(0xFFB99CFA)
 val GradPink = Color(0xFFF980BB)
 val GradYellow = Color(0xFFF2C852)
 
-// Semantic / Toast / Danger tokens
+// Semantic / Toast / Danger / Pin tokens
 val DangerRedLight = Color(0xFFDC2626)
 val DangerRedDark = Color(0xFFF87171)
 val DangerRedBase = Color(0xFFEF4444)
-val ToastTealLight = Color(0xFF0F9D8A)
-val ToastMintDark = Color(0xFF5EEAD4)
-val ToastSurfaceLight = Color(0xFF232327)
-val ToastTextLight = Color(0xFFFFFFFF)
-val ToastErrorRedLight = Color(0xFFFF6B6B)
+val ToastSurfaceLight = Color(0xFFEDE5FF)
+val ToastTextLight = Color(0xFF1A1408)
+val ToastAccentLight = Color(0xFF5B3FE0)
+val ToastAccentDark = BrandPurple
+val ToastErrorLight = Color(0xFFD92D20)
+val ToastErrorDark = Color(0xFFFF6B6B)
+val PinIconLight = Color(0xFF5B3FE0)
+val PinIconDark = BrandPurple
 
 // Light tokens (unchanged — exact match to Stitch design)
 val LightSurface = Color(0xFFFFFFFF)

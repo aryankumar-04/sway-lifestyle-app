@@ -230,6 +230,7 @@ data class TaskEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "") val description: String = "",
     val reminderOffsetMinutes: Int? = null,
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
 ) {
     val isDone: Boolean get() = status == TaskStatus.DONE.key
 }
@@ -274,6 +275,7 @@ data class GoalEntity(
     @ColumnInfo(defaultValue = "127") val activeDaysMask: Int = ALL_DAYS_MASK,
     @ColumnInfo(defaultValue = "0") val isReminderEnabled: Boolean = false,
     val reminderTimeMinutes: Int? = null,
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
 ) {
     val goalType: GoalType get() = GoalType.fromKey(type)
     val goalPeriod: GoalPeriod get() = GoalPeriod.fromKey(period)

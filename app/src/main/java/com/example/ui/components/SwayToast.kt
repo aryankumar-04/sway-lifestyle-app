@@ -226,11 +226,7 @@ private fun SwayGlassToastCard(
     val isDark = colors.isDark
     val isError = toast.kind == SwayToastKind.ERROR
 
-    val accentColor = when {
-        isError && isDark -> colors.danger
-        isError -> com.example.ui.theme.ToastErrorRedLight
-        else -> colors.toastAccent
-    }
+    val accentColor = if (isError) colors.toastError else colors.toastAccent
     val surfaceColor = colors.toastSurface
     val textColor = colors.toastText
     val icon = when (toast.kind) {

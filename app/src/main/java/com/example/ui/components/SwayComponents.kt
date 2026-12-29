@@ -109,24 +109,35 @@ fun Modifier.swayPressScale(
  */
 @Composable
 fun rememberOriginTracker(onOriginReady: ((TransformOrigin) -> Unit)?): Pair<Modifier, () -> Unit> {
+    var coordsRef by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     var latestOrigin by remember { mutableStateOf(TransformOrigin.Center) }
+
+    fun computeOrigin(coords: androidx.compose.ui.layout.LayoutCoordinates?): TransformOrigin {
+        if (coords == null || !coords.isAttached) return latestOrigin
+        val root = coords.findRootCoordinates()
+        val rootW = root.size.width.toFloat()
+        val rootH = root.size.height.toFloat()
+        if (rootW > 0f && rootH > 0f) {
+            val rect = coords.boundsInRoot()
+            latestOrigin = TransformOrigin(
+                pivotFractionX = (rect.center.x / rootW).coerceIn(0f, 1f),
+                pivotFractionY = (rect.center.y / rootH).coerceIn(0f, 1f),
+            )
+        }
+        return latestOrigin
+    }
+
     val measureMod = if (onOriginReady != null) {
         Modifier.onGloballyPositioned { coords ->
-            val root = coords.findRootCoordinates()
-            val rootW = root.size.width.toFloat()
-            val rootH = root.size.height.toFloat()
-            if (rootW > 0f && rootH > 0f) {
-                val rect = coords.boundsInRoot()
-                latestOrigin = TransformOrigin(
-                    pivotFractionX = (rect.center.x / rootW).coerceIn(0f, 1f),
-                    pivotFractionY = (rect.center.y / rootH).coerceIn(0f, 1f),
-                )
-            }
+            coordsRef = coords
+            computeOrigin(coords)
         }
     } else {
         Modifier
     }
-    val notify: () -> Unit = { onOriginReady?.invoke(latestOrigin) }
+    val notify: () -> Unit = {
+        onOriginReady?.invoke(computeOrigin(coordsRef))
+    }
     return measureMod to notify
 }
 

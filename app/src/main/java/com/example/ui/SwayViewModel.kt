@@ -321,14 +321,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val pinnedNotes = notes.filter { it.isPinned }
-            .let { list ->
-                when (sort) {
-                    SortOrder.NEWEST -> list.sortedByDescending { it.updatedAt }
-                    SortOrder.OLDEST -> list.sortedBy { it.updatedAt }
-                    SortOrder.TITLE_ASC -> list.sortedBy { it.title.lowercase() }
-                }
-            }
+        val pinnedNotes = sortNotesList(notes.filter { it.isPinned })
         val dailyNotes = sortNotesList(notes.filter { !it.isPinned })
         val allDisplay = sortNotesList(notes)
         val shortcuts = sortNotesList(notes.filter { it.isShortcut || it.isPinned })
@@ -468,6 +461,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val visibleInPeriod = allSummaries.filter { it.isVisibleInPeriod }
+        val pinnedInPeriod = visibleInPeriod.filter { it.goal.isPinned }
+        val unpinnedInPeriod = visibleInPeriod.filter { !it.goal.isPinned }
         val (goalsCompleted, goalsTotal, avgPercent) = SwayStats.computeGoalsTabSummary(visibleInPeriod)
 
         val (focusPeriodMin, focusBars) = SwayStats.computeFocusBars(
@@ -510,7 +505,9 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             focusTimerState = timer,
             allGoalSummaries = allSummaries,
             periodGoalSummaries = visibleInPeriod,
-            goalsPreview = visibleInPeriod.take(3),
+            pinnedPeriodGoalSummaries = pinnedInPeriod,
+            unpinnedPeriodGoalSummaries = unpinnedInPeriod,
+            goalsPreview = unpinnedInPeriod.take(3),
             hasGoals = data.goals.isNotEmpty(),
             streakDays = streakDays,
             weekDayLetters = DateUtils.weekDayLetters(weekStartDay),
@@ -576,10 +573,11 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val overdue = filtered.filter { !it.isDone && it.dueDateMillis != null && DateUtils.startOfDayMillis(it.dueDateMillis) < today }.map(::toDisplay)
-        val todayPending = filtered.filter { !it.isDone && it.dueDateMillis != null && DateUtils.startOfDayMillis(it.dueDateMillis) == today }.map(::toDisplay)
-        val upcomingPending = filtered.filter { !it.isDone && it.dueDateMillis != null && DateUtils.startOfDayMillis(it.dueDateMillis) > today }.map(::toDisplay)
-        val anytimePending = filtered.filter { !it.isDone && it.dueDateMillis == null }.map(::toDisplay)
+        val pinnedPending = filtered.filter { !it.isDone && it.isPinned }.map(::toDisplay)
+        val overdue = filtered.filter { !it.isDone && !it.isPinned && it.dueDateMillis != null && DateUtils.startOfDayMillis(it.dueDateMillis) < today }.map(::toDisplay)
+        val todayPending = filtered.filter { !it.isDone && !it.isPinned && it.dueDateMillis != null && DateUtils.startOfDayMillis(it.dueDateMillis) == today }.map(::toDisplay)
+        val upcomingPending = filtered.filter { !it.isDone && !it.isPinned && it.dueDateMillis != null && DateUtils.startOfDayMillis(it.dueDateMillis) > today }.map(::toDisplay)
+        val anytimePending = filtered.filter { !it.isDone && !it.isPinned && it.dueDateMillis == null }.map(::toDisplay)
         val completed = filtered.filter { it.isDone }.map(::toDisplay)
 
         val totalDoneAll = data.tasks.count { it.isDone }
@@ -598,6 +596,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             totalDoneAll = totalDoneAll,
             totalAll = totalAll,
             summaryProgress = SwayStats.computeProgressFraction(totalDoneAll, totalAll),
+            pinnedPending = pinnedPending,
             overduePending = overdue,
             todayPending = todayPending,
             upcomingPending = upcomingPending,
@@ -1095,6 +1094,13 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleNotePinned(note: NoteEntity) {
+        viewModelScope.launch {
+            runCatching { repository.setNotePinned(note, !note.isPinned) }
+                .onFailure { showError("Could not update note") }
+        }
+    }
+
     fun deleteNote(note: NoteEntity) {
         viewModelScope.launch {
             runCatching { repository.deleteNote(note) }
@@ -1106,6 +1112,23 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 .onFailure { showMessage("Could not delete note") }
+        }
+    }
+
+    fun deleteNotes(ids: Set<Long>) {
+        val targets = rawDataFlow.value.notes.filter { it.id in ids }
+        if (targets.isEmpty()) return
+        val label = if (targets.size == 1) "Note deleted" else "${targets.size} items deleted"
+        viewModelScope.launch {
+            runCatching { repository.deleteNotes(targets) }
+                .onSuccess {
+                    _eventsChannel.tryEmit(
+                        SnackbarMessage.UndoDelete(label) {
+                            viewModelScope.launch { runCatching { repository.restoreNotes(targets) } }
+                        },
+                    )
+                }
+                .onFailure { showError("Could not delete notes") }
         }
     }
 
@@ -1133,6 +1156,13 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleTaskPinned(task: TaskEntity) {
+        viewModelScope.launch {
+            runCatching { repository.setTaskPinned(task, !task.isPinned) }
+                .onFailure { showError("Could not update task") }
+        }
+    }
+
     fun deleteTask(task: TaskEntity) {
         viewModelScope.launch {
             runCatching {
@@ -1150,6 +1180,29 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     },
                 )
             }.onFailure { showMessage("Could not delete task") }
+        }
+    }
+
+    fun deleteTasks(ids: Set<Long>) {
+        val targets = rawDataFlow.value.tasks.filter { it.id in ids }
+        if (targets.isEmpty()) return
+        val label = if (targets.size == 1) "Task deleted" else "${targets.size} items deleted"
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteTasks(targets)
+                targets.forEach { SwayAlarmScheduler.cancelTaskReminder(appContext, it.id) }
+            }.onSuccess {
+                _eventsChannel.tryEmit(
+                    SnackbarMessage.UndoDelete(label) {
+                        viewModelScope.launch {
+                            runCatching {
+                                repository.restoreTasks(targets)
+                                targets.forEach { SwayAlarmScheduler.scheduleTaskReminder(appContext, it) }
+                            }
+                        }
+                    },
+                )
+            }.onFailure { showError("Could not delete tasks") }
         }
     }
 
@@ -1188,6 +1241,29 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteEvents(ids: Set<Long>) {
+        val targets = rawDataFlow.value.events.filter { it.id in ids }
+        if (targets.isEmpty()) return
+        val label = if (targets.size == 1) "Event deleted" else "${targets.size} items deleted"
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteEvents(targets)
+                targets.forEach { SwayAlarmScheduler.cancelEventReminder(appContext, it.id) }
+            }.onSuccess {
+                _eventsChannel.tryEmit(
+                    SnackbarMessage.UndoDelete(label) {
+                        viewModelScope.launch {
+                            runCatching {
+                                repository.restoreEvents(targets)
+                                targets.forEach { SwayAlarmScheduler.scheduleEventReminder(appContext, it) }
+                            }
+                        }
+                    },
+                )
+            }.onFailure { showError("Could not delete events") }
+        }
+    }
+
     // Goals CRUD (+ logs, milestones, reminder sync)
     fun saveGoal(goal: GoalEntity, milestones: List<GoalMilestoneEntity>? = null, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
@@ -1200,6 +1276,13 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                 SwayAlarmScheduler.scheduleGoalReminder(appContext, saved)
             }.onSuccess { onSaved() }
                 .onFailure { showError("Could not save goal") }
+        }
+    }
+
+    fun toggleGoalPinned(goal: GoalEntity) {
+        viewModelScope.launch {
+            runCatching { repository.setGoalPinned(goal, !goal.isPinned) }
+                .onFailure { showError("Could not update goal") }
         }
     }
 
@@ -1222,6 +1305,32 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     },
                 )
             }.onFailure { showMessage("Could not delete goal") }
+        }
+    }
+
+    fun deleteGoals(ids: Set<Long>) {
+        val targets = rawDataFlow.value.goals.filter { it.id in ids }
+        if (targets.isEmpty()) return
+        val targetIds = targets.map { it.id }.toSet()
+        val logsSnapshot = rawDataFlow.value.goalLogs.filter { it.goalId in targetIds }
+        val msSnapshot = rawDataFlow.value.goalMilestones.filter { it.goalId in targetIds }
+        val label = if (targets.size == 1) "Goal deleted" else "${targets.size} items deleted"
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteGoals(targets)
+                targets.forEach { SwayAlarmScheduler.cancelGoalReminder(appContext, it.id) }
+            }.onSuccess {
+                _eventsChannel.tryEmit(
+                    SnackbarMessage.UndoDelete(label) {
+                        viewModelScope.launch {
+                            runCatching {
+                                repository.restoreGoals(targets, logsSnapshot, msSnapshot)
+                                targets.forEach { SwayAlarmScheduler.scheduleGoalReminder(appContext, it) }
+                            }
+                        }
+                    },
+                )
+            }.onFailure { showError("Could not delete goals") }
         }
     }
 

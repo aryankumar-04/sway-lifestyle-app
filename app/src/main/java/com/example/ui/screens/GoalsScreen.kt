@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -59,12 +61,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -82,14 +88,20 @@ import com.example.data.formatGoalAmount
 import java.util.TimeZone
 import com.example.ui.GoalsUiState
 import com.example.ui.components.BarSegment
+import com.example.ui.components.LocalSwayActionOverlay
+import com.example.ui.components.QuickActionMenuRequest
+import com.example.ui.components.SelectionDomain
 import com.example.ui.components.SwayEmptyCard
 import com.example.ui.components.SwayFilterPill
+import com.example.ui.components.SwayPinBadge
 import com.example.ui.components.SwaySectionHeader
 import com.example.ui.components.SwaySegmentedStripedBar
+import com.example.ui.components.SwaySelectionCheckBadge
 import com.example.ui.components.SwayStripedProgressBar
 import com.example.ui.components.SwayTopHeader
 import com.example.ui.components.SwayVerticalBarChart
 import com.example.ui.components.swayPressScale
+import com.example.ui.components.swaySelectableCardBorder
 import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
@@ -115,6 +127,12 @@ fun GoalsScreen(
     onPeriodClick: (GoalPeriod) -> Unit,
     onGoalClick: (GoalProgressSummary) -> Unit,
     onQuickLog: (GoalProgressSummary) -> Unit,
+    onTogglePin: (GoalProgressSummary) -> Unit,
+    onRequestDeleteGoal: (GoalProgressSummary) -> Unit,
+    selectionMode: Boolean,
+    selectedGoalIds: Set<Long>,
+    onStartSelect: (Long) -> Unit,
+    onToggleSelect: (Long) -> Unit,
     onSeeAllGoals: () -> Unit,
     onAddGoal: () -> Unit,
     onFocusCardClick: () -> Unit,
@@ -124,6 +142,30 @@ fun GoalsScreen(
 ) {
     val colors = SwayTheme.colors
     var showActivityDatePicker by remember { mutableStateOf(false) }
+    val actionOverlay = LocalSwayActionOverlay.current
+    val openGoalMenu: (GoalProgressSummary, Rect) -> Unit = { summary, bounds ->
+        actionOverlay?.show(
+            QuickActionMenuRequest(
+                domain = SelectionDomain.GOALS,
+                itemId = summary.goal.id,
+                itemLabel = summary.goal.title,
+                anchorBoundsInRoot = bounds,
+                isPinned = summary.goal.isPinned,
+                showPin = true,
+                onTogglePin = { onTogglePin(summary) },
+                onSelect = { onStartSelect(summary.goal.id) },
+                onDeleteRequest = { onRequestDeleteGoal(summary) },
+                cardPreview = {
+                    GoalRowCard(
+                        summary = summary,
+                        onClick = {},
+                        onQuickLog = {},
+                        isPreview = true,
+                    )
+                },
+            ),
+        )
+    }
     val period = uiState.selectedPeriod
     val periodDone = uiState.periodGoalsCompleted
     val periodTotal = uiState.periodGoalsTotal
@@ -217,20 +259,26 @@ fun GoalsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Top bar: Search + three-dot Sort (replaced Add User button per spec)
-            item(key = "goals_header", contentType = "header") {
-                val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
-                SwayTopHeader(
-                    onProfileClick = onProfileClick,
-                    firstActionIcon = Icons.Rounded.Search,
-                    firstActionDescription = stringResource(R.string.cd_search),
-                    onFirstActionClick = { onSearchClick(searchOrigin.value) },
-                    firstActionTag = "goals_search_button",
-                    onFirstActionOrigin = { searchOrigin.value = it },
-                    secondActionIcon = Icons.Rounded.MoreHoriz,
-                    secondActionDescription = stringResource(R.string.cd_more_options),
-                    onSecondActionClick = onMoreClick,
-                    secondActionTag = "goals_more_button",
-                )
+            if (!selectionMode) {
+                item(key = "goals_header", contentType = "header") {
+                    val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
+                    SwayTopHeader(
+                        onProfileClick = onProfileClick,
+                        firstActionIcon = Icons.Rounded.Search,
+                        firstActionDescription = stringResource(R.string.cd_search),
+                        onFirstActionClick = { onSearchClick(searchOrigin.value) },
+                        firstActionTag = "goals_search_button",
+                        onFirstActionOrigin = { searchOrigin.value = it },
+                        secondActionIcon = Icons.Rounded.MoreHoriz,
+                        secondActionDescription = stringResource(R.string.cd_more_options),
+                        onSecondActionClick = onMoreClick,
+                        secondActionTag = "goals_more_button",
+                    )
+                }
+            } else {
+                item(key = "goals_sel_spacer") {
+                    Spacer(modifier = Modifier.height(60.dp))
+                }
             }
 
             // Title
@@ -358,6 +406,32 @@ fun GoalsScreen(
                 }
             }
 
+            // Pinned goals inside the active Daily / Weekly / Monthly subtab (hidden when empty)
+            if (uiState.pinnedPeriodGoalSummaries.isNotEmpty()) {
+                item(key = "goals_pinned_list", contentType = "pinned_goals_section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Pinned",
+                            style = SwayTextStyles.titleMd,
+                            color = colors.onSurface,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            uiState.pinnedPeriodGoalSummaries.forEach { summary ->
+                                val isSelected = summary.goal.id in selectedGoalIds
+                                GoalRowCard(
+                                    summary = summary,
+                                    onClick = { if (selectionMode) onToggleSelect(summary.goal.id) else onGoalClick(summary) },
+                                    onQuickLog = { onQuickLog(summary) },
+                                    onLongClick = { bounds -> if (selectionMode) onToggleSelect(summary.goal.id) else openGoalMenu(summary, bounds) },
+                                    selectionMode = selectionMode,
+                                    isSelected = isSelected,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // My Goals placed BEFORE Daily Activity so "See All" is comfortably above the floating FAB at scroll=0!
             item(key = "goals_list", contentType = "goals_section") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -367,10 +441,14 @@ fun GoalsScreen(
                         onActionClick = onSeeAllGoals,
                         actionTag = "see_all_goals_button",
                     )
-                    if (uiState.periodGoalSummaries.isEmpty()) {
+                    if (uiState.goalsPreview.isEmpty()) {
                         SwayEmptyCard(
                             icon = Icons.Rounded.Flag,
-                            title = if (uiState.hasGoals) "No ${period.label.lowercase()} goals" else "No goals set yet",
+                            title = when {
+                                uiState.pinnedPeriodGoalSummaries.isNotEmpty() -> "All goals are pinned"
+                                uiState.hasGoals -> "No ${period.label.lowercase()} goals"
+                                else -> "No goals set yet"
+                            },
                             subtitle = "Track a habit, fitness target, skill, or project milestone.",
                             actionLabel = "Add Goal",
                             onActionClick = onAddGoal,
@@ -378,10 +456,14 @@ fun GoalsScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             uiState.goalsPreview.forEach { summary ->
+                                val isSelected = summary.goal.id in selectedGoalIds
                                 GoalRowCard(
                                     summary = summary,
-                                    onClick = { onGoalClick(summary) },
+                                    onClick = { if (selectionMode) onToggleSelect(summary.goal.id) else onGoalClick(summary) },
                                     onQuickLog = { onQuickLog(summary) },
+                                    onLongClick = { bounds -> if (selectionMode) onToggleSelect(summary.goal.id) else openGoalMenu(summary, bounds) },
+                                    selectionMode = selectionMode,
+                                    isSelected = isSelected,
                                 )
                             }
                         }
@@ -716,12 +798,17 @@ private fun LegendItem(label: String, count: Int, dotColor: Color) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GoalRowCard(
     summary: GoalProgressSummary,
     onClick: () -> Unit,
     onQuickLog: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: ((Rect) -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    isPreview: Boolean = false,
 ) {
     val goal = summary.goal
     val colors = SwayTheme.colors
@@ -736,6 +823,7 @@ fun GoalRowCard(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    var coordsRef by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val meta = when (goal.goalType) {
         GoalType.PROJECT -> "${summary.currentValue.toInt()}/${summary.targetValue.toInt()} milestones"
@@ -750,16 +838,30 @@ fun GoalRowCard(
 
     Row(
         modifier = modifier
+            .then(if (isPreview) Modifier else Modifier.onGloballyPositioned { coordsRef = it })
             .testTag("goal_card_${goal.id}")
             .fillMaxWidth()
-            .swayPressScale(pressed)
+            .swayPressScale(pressed && !isPreview)
             .clip(RoundedCornerShape(24.dp))
             .background(cardBg)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
+            .swaySelectableCardBorder(selected = isSelected && !isPreview, accentColor = colors.pinIconColor)
+            .then(
+                if (isPreview) {
+                    Modifier
+                } else {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = androidx.compose.material3.ripple(bounded = true),
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick?.let { cb ->
+                            {
+                                val rect = coordsRef?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
+                                cb(rect)
+                            }
+                        },
+                    )
+                },
             )
             .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -780,13 +882,23 @@ fun GoalRowCard(
             )
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = goal.title,
-                style = SwayTextStyles.titleMd,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = goal.title,
+                    style = SwayTextStyles.titleMd,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (goal.isPinned && !selectionMode) {
+                    SwayPinBadge()
+                }
+            }
             Text(
                 text = "${goal.goalType.label} \u2022 $meta",
                 style = SwayTextStyles.labelSm.copy(fontFeatureSettings = "tnum"),
@@ -812,28 +924,32 @@ fun GoalRowCard(
                 )
             }
         }
-        // Quick "+" log button (48dp touch target)
+        // Quick "+" log button (48dp touch target) — shows selection check badge in multi-select mode
         Box(
             modifier = Modifier
                 .size(48.dp)
                 .testTag("goal_quick_log_${goal.id}")
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onQuickLog),
+                .clickable(enabled = !selectionMode && !isPreview, role = Role.Button, onClick = onQuickLog),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(if (summary.isComplete) colors.primary else iconBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (summary.isComplete) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = "Quick log ${goal.title}",
-                    tint = if (summary.isComplete) colors.onPrimary else iconColor,
-                    modifier = Modifier.size(18.dp),
-                )
+            if (selectionMode && !isPreview) {
+                SwaySelectionCheckBadge(selected = isSelected)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (summary.isComplete) colors.primary else iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (summary.isComplete) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = "Quick log ${goal.title}",
+                        tint = if (summary.isComplete) colors.onPrimary else iconColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

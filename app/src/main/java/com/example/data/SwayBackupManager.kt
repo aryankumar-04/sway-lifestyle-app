@@ -148,6 +148,7 @@ object SwayBackupManager {
                                 put("colorKey", t.colorKey)
                                 put("completedAt", t.completedAt ?: JSONObject.NULL)
                                 put("reminderOffsetMinutes", t.reminderOffsetMinutes ?: JSONObject.NULL)
+                                put("isPinned", t.isPinned)
                                 put("isSample", t.isSample)
                                 put("createdAt", t.createdAt)
                                 put("updatedAt", t.updatedAt)
@@ -202,6 +203,7 @@ object SwayBackupManager {
                                 put("activeDaysMask", g.activeDaysMask)
                                 put("isReminderEnabled", g.isReminderEnabled)
                                 put("reminderTimeMinutes", g.reminderTimeMinutes ?: JSONObject.NULL)
+                                put("isPinned", g.isPinned)
                                 put("iconKey", g.iconKey)
                                 put("colorKey", g.colorKey)
                                 put("currentCount", g.currentCount)
@@ -405,6 +407,7 @@ object SwayBackupManager {
                 colorKey = com.example.ui.theme.sanitizeColorKey(o.optString("colorKey", "lavender"), "lavender"),
                 completedAt = if (o.isNull("completedAt")) null else o.getLong("completedAt"),
                 reminderOffsetMinutes = reminder,
+                isPinned = o.optBoolean("isPinned", false),
                 isSample = o.optBoolean("isSample", false),
                 createdAt = o.optLong("createdAt", exportedAt),
                 updatedAt = o.optLong("updatedAt", exportedAt),
@@ -479,6 +482,7 @@ object SwayBackupManager {
                 activeDaysMask = o.optInt("activeDaysMask", ALL_DAYS_MASK).let { if (it and ALL_DAYS_MASK == 0) ALL_DAYS_MASK else it and ALL_DAYS_MASK },
                 isReminderEnabled = o.optBoolean("isReminderEnabled", false),
                 reminderTimeMinutes = reminderTime,
+                isPinned = o.optBoolean("isPinned", false),
                 iconKey = o.optString("iconKey", "school").ifBlank { "school" },
                 colorKey = com.example.ui.theme.sanitizeColorKey(o.optString("colorKey", "lavender"), "lavender"),
                 currentCount = o.optInt("currentCount", 0).coerceIn(0, target),

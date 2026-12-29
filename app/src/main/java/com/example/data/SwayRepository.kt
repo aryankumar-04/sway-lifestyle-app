@@ -368,8 +368,21 @@ class SwayRepository(
         dao.insertNote(note)
     }
 
+    suspend fun restoreNotes(notes: List<NoteEntity>) = withContext(Dispatchers.IO) {
+        if (notes.isNotEmpty()) dao.insertNotes(notes)
+    }
+
+    suspend fun setNotePinned(note: NoteEntity, isPinned: Boolean) = withContext(Dispatchers.IO) {
+        // Keep updatedAt intact so unpinning returns the note to its previous sort position.
+        dao.updateNote(note.copy(isPinned = isPinned))
+    }
+
     suspend fun deleteNote(note: NoteEntity) = withContext(Dispatchers.IO) {
         dao.deleteNote(note)
+    }
+
+    suspend fun deleteNotes(notes: List<NoteEntity>) = withContext(Dispatchers.IO) {
+        notes.forEach { dao.deleteNote(it) }
     }
 
     // Custom options CRUD
@@ -439,8 +452,21 @@ class SwayRepository(
         dao.insertTask(task)
     }
 
+    suspend fun restoreTasks(tasks: List<TaskEntity>) = withContext(Dispatchers.IO) {
+        if (tasks.isNotEmpty()) dao.insertTasks(tasks)
+    }
+
+    suspend fun setTaskPinned(task: TaskEntity, isPinned: Boolean) = withContext(Dispatchers.IO) {
+        // Keep updatedAt intact so unpinning returns the task to its previous sort position.
+        dao.updateTask(task.copy(isPinned = isPinned))
+    }
+
     suspend fun deleteTask(task: TaskEntity) = withContext(Dispatchers.IO) {
         dao.deleteTask(task)
+    }
+
+    suspend fun deleteTasks(tasks: List<TaskEntity>) = withContext(Dispatchers.IO) {
+        tasks.forEach { dao.deleteTask(it) }
     }
 
     // Event CRUD
@@ -459,8 +485,16 @@ class SwayRepository(
         dao.insertEvent(event)
     }
 
+    suspend fun restoreEvents(events: List<EventEntity>) = withContext(Dispatchers.IO) {
+        if (events.isNotEmpty()) dao.insertEvents(events)
+    }
+
     suspend fun deleteEvent(event: EventEntity) = withContext(Dispatchers.IO) {
         dao.deleteEvent(event)
+    }
+
+    suspend fun deleteEvents(events: List<EventEntity>) = withContext(Dispatchers.IO) {
+        events.forEach { dao.deleteEvent(it) }
     }
 
     // Goal CRUD
@@ -503,8 +537,27 @@ class SwayRepository(
         if (milestones.isNotEmpty()) dao.insertGoalMilestones(milestones)
     }
 
+    suspend fun restoreGoals(
+        goals: List<GoalEntity>,
+        logs: List<GoalLogEntity> = emptyList(),
+        milestones: List<GoalMilestoneEntity> = emptyList(),
+    ) = withContext(Dispatchers.IO) {
+        if (goals.isNotEmpty()) dao.insertGoals(goals)
+        if (logs.isNotEmpty()) dao.insertGoalLogs(logs)
+        if (milestones.isNotEmpty()) dao.insertGoalMilestones(milestones)
+    }
+
+    suspend fun setGoalPinned(goal: GoalEntity, isPinned: Boolean) = withContext(Dispatchers.IO) {
+        // Keep updatedAt intact so unpinning returns the goal to its previous sort position.
+        dao.updateGoal(goal.copy(isPinned = isPinned))
+    }
+
     suspend fun deleteGoal(goal: GoalEntity) = withContext(Dispatchers.IO) {
         dao.deleteGoal(goal)
+    }
+
+    suspend fun deleteGoals(goals: List<GoalEntity>) = withContext(Dispatchers.IO) {
+        goals.forEach { dao.deleteGoal(it) }
     }
 
     // Goal Logs CRUD

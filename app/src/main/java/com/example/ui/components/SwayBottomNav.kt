@@ -189,7 +189,7 @@ fun SwayFloatingBottomNav(
                 .background(colors.navBg, CircleShape)
                 .border(
                     width = if (colors.isDark) 1.dp else 0.dp,
-                    color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                    color = colors.navBorder,
                     shape = CircleShape,
                 )
                 .pointerInput(Unit) {

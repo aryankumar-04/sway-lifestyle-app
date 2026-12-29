@@ -3,6 +3,7 @@ package com.example
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -83,13 +84,15 @@ class MainActivity : ComponentActivity() {
                 onDarkThemeChanged = { isDark ->
                     if (lastAppliedDarkTheme == isDark) return@SwayApp
                     lastAppliedDarkTheme = isDark
+                    val charcoalBg = Color.parseColor("#121212")
+                    window.setBackgroundDrawable(ColorDrawable(if (isDark) charcoalBg else Color.WHITE))
                     val statusBarStyle = if (isDark) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
+                        SystemBarStyle.dark(charcoalBg)
                     } else {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                     }
                     val navBarStyle = if (isDark) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
+                        SystemBarStyle.dark(charcoalBg)
                     } else {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                     }

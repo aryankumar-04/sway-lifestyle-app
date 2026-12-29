@@ -212,7 +212,7 @@ fun PhotoCropEditorScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(if (colors.isDark) Color(0xFF070411) else Color(0xFF1A1426)),
+                .background(colors.cropViewport),
             contentAlignment = Alignment.Center,
         ) {
             val viewW = with(density) { maxWidth.toPx() }

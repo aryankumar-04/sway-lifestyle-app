@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +74,7 @@ import com.example.data.PersistedFocusTimerState
 import com.example.data.SortOrder
 import com.example.data.SwaySaveRules
 import com.example.ui.FocusSessionDisplayItem
+import com.example.ui.components.SwayDeleteConfirmDialog
 import com.example.ui.components.SwayFilterPill
 import com.example.ui.components.SwayPrimaryButton
 import com.example.ui.components.swayAnimatedFieldColors
@@ -96,7 +98,7 @@ fun QuickCreateSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceRaised,
-        scrimColor = Color.Black.copy(alpha = 0.4f),
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -168,15 +170,15 @@ fun SortOptionsSheet(
 ) {
     val colors = SwayTheme.colors
     val haptics = LocalSwayHaptics.current
-    // Distinct dark-theme selected state: lavender tint, #BEA1FF border, filled #BEA1FF radio, readable text.
-    val activeBg = if (colors.isDark) Color(0xFFBEA1FF).copy(alpha = 0.22f) else colors.cardLavender
-    val activeAccent = if (colors.isDark) Color(0xFFBEA1FF) else colors.primary
+    // Distinct dark-theme selected state: #333333 row, #BEA1FF border, filled #BEA1FF radio with #121212 tick.
+    val activeBg = colors.surfacePressed
+    val activeAccent = colors.primary
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceRaised,
-        scrimColor = Color.Black.copy(alpha = 0.4f),
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -230,7 +232,7 @@ fun SortOptionsSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = "Selected",
-                                tint = if (colors.isDark) Color(0xFF19024C) else Color.White,
+                                tint = colors.onPrimary,
                                 modifier = Modifier.size(14.dp),
                             )
                         }
@@ -277,7 +279,10 @@ fun FocusTimeSheet(
     var isCustomMinFocused by remember { mutableStateOf(false) }
     var isManualMinFocused by remember { mutableStateOf(false) }
     var isManualNoteFocused by remember { mutableStateOf(false) }
+    var showCustomFocusField by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteSession by remember { mutableStateOf<FocusSessionDisplayItem?>(null) }
     var hadRemainingSeconds by remember { mutableStateOf(false) }
+    val presetMinutesRowState = rememberLazyListState()
 
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(timerState.status) {
@@ -298,11 +303,23 @@ fun FocusTimeSheet(
     }
     val presetMinutes = listOf(15, 25, 45, 60)
 
+    pendingDeleteSession?.let { item ->
+        SwayDeleteConfirmDialog(
+            itemName = "${item.durationLabel} (${item.dateLabel})",
+            title = "Delete focus session?",
+            onConfirm = {
+                pendingDeleteSession = null
+                onDeleteSession(item.session)
+            },
+            onDismiss = { pendingDeleteSession = null },
+        )
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceRaised,
-        scrimColor = Color.Black.copy(alpha = 0.4f),
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -350,31 +367,42 @@ fun FocusTimeSheet(
                     val isRunning = timerState.status == FocusTimerStatus.RUNNING
 
                     if (isIdle) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(state = presetMinutesRowState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item(key = "__focus_custom__") {
+                                SwayFilterPill(
+                                    text = "+ Custom",
+                                    selected = showCustomFocusField || customMinutesText.isNotBlank(),
+                                    onClick = { showCustomFocusField = true },
+                                    testTag = "focus_timer_preset_custom",
+                                )
+                            }
                             items(presetMinutes) { mins ->
                                 SwayFilterPill(
                                     text = "${mins}m",
-                                    selected = customMinutesText.isBlank() && selectedMinutes == mins,
+                                    selected = !showCustomFocusField && customMinutesText.isBlank() && selectedMinutes == mins,
                                     onClick = {
                                         selectedMinutes = mins
                                         customMinutesText = ""
+                                        showCustomFocusField = false
                                     },
                                     testTag = "focus_timer_preset_$mins",
                                 )
                             }
                         }
-                        OutlinedTextField(
-                            value = customMinutesText,
-                            onValueChange = { customMinutesText = it.filter { ch -> ch.isDigit() }.take(3) },
-                            label = { Text("Custom minutes (optional)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = swayAnimatedFieldColors(isFocused = isCustomMinFocused),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { isCustomMinFocused = it.isFocused },
-                        )
+                        if (showCustomFocusField || customMinutesText.isNotBlank()) {
+                            OutlinedTextField(
+                                value = customMinutesText,
+                                onValueChange = { customMinutesText = it.filter { ch -> ch.isDigit() }.take(3) },
+                                label = { Text("Custom minutes (1–300)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = swayAnimatedFieldColors(isFocused = isCustomMinFocused),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { isCustomMinFocused = it.isFocused },
+                            )
+                        }
                         if (linkableGoals.isNotEmpty()) {
                             Text("Link to goal (optional)", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -401,7 +429,12 @@ fun FocusTimeSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
-                                .background(colors.cardLavender)
+                                .background(colors.largeCardSurface)
+                                .border(
+                                    width = if (colors.isDark) 1.dp else 0.dp,
+                                    color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                                    shape = RoundedCornerShape(24.dp),
+                                )
                                 .padding(vertical = 28.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -441,7 +474,7 @@ fun FocusTimeSheet(
                                     .clip(CircleShape)
                                     .border(1.dp, colors.borderSubtle, CircleShape),
                             ) {
-                                Icon(Icons.Rounded.Stop, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Stop, contentDescription = null, tint = colors.danger, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text("Stop", color = colors.onSurface, fontWeight = FontWeight.SemiBold)
                             }
@@ -550,8 +583,8 @@ fun FocusTimeSheet(
                                         }.joinToString(" \u2022 ")
                                         Text(sub, style = SwayTextStyles.bodySm, color = colors.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    IconButton(onClick = { onDeleteSession(item.session) }) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete session", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                    IconButton(onClick = { pendingDeleteSession = item }) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete session", tint = colors.danger, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (idx < history.take(30).lastIndex) {

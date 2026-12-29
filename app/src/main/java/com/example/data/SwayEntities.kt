@@ -31,6 +31,25 @@ enum class ReminderOffset(val minutes: Int?, val label: String) {
     companion object {
         fun fromMinutes(minutes: Int?): ReminderOffset =
             entries.firstOrNull { it.minutes == minutes } ?: OFF
+
+        fun isCustom(minutes: Int?): Boolean =
+            minutes != null && entries.none { it.minutes == minutes }
+
+        fun formatLabel(minutes: Int?): String {
+            if (minutes == null) return OFF.label
+            entries.firstOrNull { it.minutes == minutes }?.let { return it.label }
+            return when {
+                minutes % 1440 == 0 -> {
+                    val d = minutes / 1440
+                    if (d == 1) "1 day before" else "$d days before"
+                }
+                minutes % 60 == 0 -> {
+                    val h = minutes / 60
+                    if (h == 1) "1 hr before" else "$h hr before"
+                }
+                else -> "$minutes min before"
+            }
+        }
     }
 }
 
@@ -41,6 +60,9 @@ enum class CustomOptionCategory(val key: String) {
     TASK_STATUS("task_status"),
     TASK_LABEL("task_label"),
     FITNESS_ACTIVITY("fitness_activity"),
+    GOAL_UNIT_HABIT("goal_unit_habit"),
+    GOAL_UNIT_FITNESS("goal_unit_fitness"),
+    GOAL_UNIT_STUDY("goal_unit_study"),
 }
 
 enum class GoalType(val key: String, val label: String) {
@@ -152,6 +174,18 @@ object SwayDefaults {
         val toggled = mask xor bit
         // Keep at least one day active so a goal is never permanently unscheduled.
         return if (toggled == 0) mask else toggled
+    }
+
+    fun formatDaysMask(mask: Int): String {
+        val clean = mask and ALL_DAYS_MASK
+        if (clean == ALL_DAYS_MASK) return "Every day"
+        val weekdaysMask = (1 shl 1) or (1 shl 2) or (1 shl 3) or (1 shl 4) or (1 shl 5)
+        val weekendsMask = (1 shl 0) or (1 shl 6)
+        if (clean == weekdaysMask) return "Weekdays"
+        if (clean == weekendsMask) return "Weekends"
+        val names = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        val order = listOf(1, 2, 3, 4, 5, 6, 0)
+        return order.filter { (clean and (1 shl it)) != 0 }.joinToString(", ") { names[it] }
     }
 }
 

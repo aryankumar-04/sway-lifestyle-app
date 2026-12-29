@@ -49,11 +49,6 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,9 +98,13 @@ import com.example.data.ThemeMode
 import com.example.notifications.SwayAlarmScheduler
 import com.example.ui.components.LocalSwayAvatar
 import com.example.ui.components.SwayAvatarData
+import com.example.ui.components.SwayBottomUndoToastHost
 import com.example.ui.components.SwayFab
 import com.example.ui.components.SwayFloatingBottomNav
 import com.example.ui.components.SwayTab
+import com.example.ui.components.SwayToastKind
+import com.example.ui.components.SwayToastPayload
+import com.example.ui.components.SwayTopToastHost
 import com.example.ui.screens.AllActivityScreen
 import com.example.ui.screens.AllGoalsScreen
 import com.example.ui.screens.CalendarScreen
@@ -225,7 +224,8 @@ fun SwayApp(
 
     SwayTheme(darkTheme = isDark) {
         val colors = SwayTheme.colors
-        val snackbarHostState = remember { SnackbarHostState() }
+        var topToast by remember { mutableStateOf<SwayToastPayload?>(null) }
+        var bottomUndoToast by remember { mutableStateOf<SwayToastPayload?>(null) }
         val navGuard = rememberNavClickGuard()
         val density = LocalDensity.current
         val focusManager = LocalFocusManager.current
@@ -337,10 +337,10 @@ fun SwayApp(
             onDeepLinkHandled()
         }
 
-        val avatarData = remember(chromeState.settings.avatarPath, chromeState.settings.initials) {
+        val avatarData = remember(chromeState.settings.avatarPath, chromeState.settings.userName, chromeState.settings.initials) {
             SwayAvatarData(
                 photoPath = chromeState.settings.avatarPath,
-                initials = chromeState.settings.initials,
+                initials = if (chromeState.settings.userName.isBlank()) "" else chromeState.settings.initials,
             )
         }
 
@@ -352,21 +352,29 @@ fun SwayApp(
 
         LaunchedEffect(viewModel) {
             viewModel.snackbarMessages.collect { msg ->
-                snackbarHostState.currentSnackbarData?.dismiss()
                 when (msg) {
-                    is SnackbarMessage.Text -> snackbarHostState.showSnackbar(
-                        message = msg.value,
-                        duration = SnackbarDuration.Short,
-                    )
+                    is SnackbarMessage.Info -> {
+                        bottomUndoToast = null
+                        topToast = SwayToastPayload(
+                            kind = SwayToastKind.INFO,
+                            message = msg.value,
+                        )
+                    }
+                    is SnackbarMessage.Error -> {
+                        bottomUndoToast = null
+                        topToast = SwayToastPayload(
+                            kind = SwayToastKind.ERROR,
+                            message = msg.value,
+                        )
+                    }
                     is SnackbarMessage.UndoDelete -> {
-                        val res = snackbarHostState.showSnackbar(
+                        topToast = null
+                        bottomUndoToast = SwayToastPayload(
+                            kind = SwayToastKind.UNDO,
                             message = msg.label,
                             actionLabel = "Undo",
-                            duration = SnackbarDuration.Short,
+                            onAction = msg.onUndo,
                         )
-                        if (res == SnackbarResult.ActionPerformed) {
-                            msg.onUndo()
-                        }
                     }
                 }
             }
@@ -665,24 +673,6 @@ fun SwayApp(
                     .semantics { testTagsAsResourceId = true },
                 containerColor = colors.surface,
                 contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(
-                            bottom = if (bottomChromeVisible) 88.dp else 16.dp,
-                            start = 16.dp,
-                            end = 16.dp,
-                        ),
-                    ) { data ->
-                        Snackbar(
-                            snackbarData = data,
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = colors.navBg,
-                            contentColor = Color.White,
-                            actionColor = colors.brandPurple,
-                        )
-                    }
-                },
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
@@ -1251,6 +1241,27 @@ fun SwayApp(
                             }
                         }
                     }
+
+                    // Glass-style top-right toast ("Coming soon" & errors only)
+                    SwayTopToastHost(
+                        toast = topToast,
+                        onDismiss = { id -> if (topToast?.id == id) topToast = null },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = innerPadding.calculateTopPadding() + 12.dp),
+                    )
+
+                    // Glass-style bottom Undo toast only (~5s, above nav bar)
+                    SwayBottomUndoToastHost(
+                        toast = bottomUndoToast,
+                        onDismiss = { id -> if (bottomUndoToast?.id == id) bottomUndoToast = null },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                bottom = innerPadding.calculateBottomPadding() +
+                                    if (bottomChromeVisible) 92.dp else 16.dp,
+                            ),
+                    )
                 }
             }
 

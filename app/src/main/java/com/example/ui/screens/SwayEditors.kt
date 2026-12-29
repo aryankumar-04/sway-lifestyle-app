@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,6 +60,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -119,11 +124,16 @@ import com.example.data.SwaySaveRules
 import com.example.data.TASK_DESCRIPTION_MAX_LENGTH
 import com.example.data.TaskEntity
 import com.example.data.TaskStatus
+import com.example.notifications.SwayReminderMath
 import com.example.ui.components.ColorTintPicker
+import com.example.ui.components.CustomGoalReminderDialog
 import com.example.ui.components.CustomOptionDialog
+import com.example.ui.components.CustomReminderOffsetDialog
+import com.example.ui.components.SwayDeleteConfirmDialog
 import com.example.ui.components.SwayDiscardChangesDialog
 import com.example.ui.components.SwayPrimaryButton
 import com.example.ui.components.swayTapBubble
+import com.example.ui.theme.CharcoalDisabledAlpha
 import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
@@ -192,6 +202,7 @@ private fun Modifier.bringFieldIntoViewOnFocus(
 @Composable
 private fun EditorChrome(
     title: String,
+    deleteItemName: String = title,
     canDelete: Boolean,
     isDirty: Boolean,
     saveEnabled: Boolean,
@@ -204,12 +215,12 @@ private fun EditorChrome(
     content: @Composable () -> Unit,
 ) {
     val colors = SwayTheme.colors
-    val haptics = LocalSwayHaptics.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
     val dismissOnScroll = rememberDismissKeyboardOnLargeScroll(imeVisible = imeVisible)
     var showDiscard by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val attemptBack: () -> Unit = {
         if (imeVisible) {
@@ -234,6 +245,17 @@ private fun EditorChrome(
         )
     }
 
+    if (showDeleteConfirm) {
+        SwayDeleteConfirmDialog(
+            itemName = deleteItemName,
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete()
+            },
+            onDismiss = { showDeleteConfirm = false },
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -252,6 +274,7 @@ private fun EditorChrome(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
+                // Single inset application from Scaffold(safeDrawing) which already includes IME.
                 .padding(
                     top = contentPadding.calculateTopPadding(),
                     bottom = contentPadding.calculateBottomPadding(),
@@ -289,75 +312,66 @@ private fun EditorChrome(
                         .weight(1f)
                         .padding(horizontal = 4.dp),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (imeVisible) {
-                        val topEnabled = saveEnabled && !isSaving
-                        TextButton(
+                if (canDelete) {
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                            showDeleteConfirm = true
+                        },
+                        modifier = Modifier.testTag("editor_delete"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = stringResource(R.string.delete),
+                            tint = colors.danger,
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.size(48.dp))
+                }
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .nestedScroll(dismissOnScroll)
+                    .verticalScroll(scrollState),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = maxHeight)
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        content()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 20.dp, bottom = if (imeVisible) 18.dp else 14.dp),
+                    ) {
+                        SwayPrimaryButton(
+                            text = stringResource(R.string.save),
+                            enabled = saveEnabled,
+                            isSaving = isSaving,
                             onClick = {
-                                if (topEnabled) {
-                                    haptics.soft()
+                                if (saveEnabled && !isSaving) {
                                     focusManager.clearFocus()
                                     keyboard?.hide()
                                     onSave()
                                 }
                             },
-                            enabled = topEnabled,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .graphicsLayer { alpha = if (topEnabled || isSaving) 1f else 0.4f }
-                                .swayTapBubble(enabled = topEnabled)
-                                .testTag("editor_top_save_button"),
-                        ) {
-                            Text(
-                                text = if (isSaving) "Saving…" else stringResource(R.string.save),
-                                style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.primary,
-                            )
-                        }
+                            testTag = "editor_save_button",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    if (canDelete) {
-                        IconButton(onClick = onDelete, modifier = Modifier.testTag("editor_delete")) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = stringResource(R.string.delete),
-                                tint = colors.accentPink,
-                            )
-                        }
-                    } else if (!imeVisible) {
-                        Spacer(modifier = Modifier.size(48.dp))
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .nestedScroll(dismissOnScroll)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                content()
-                Spacer(modifier = Modifier.height(if (imeVisible) 24.dp else 12.dp))
-            }
-
-            if (!imeVisible) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                ) {
-                    SwayPrimaryButton(
-                        text = stringResource(R.string.save),
-                        enabled = saveEnabled,
-                        isSaving = isSaving,
-                        onClick = {
-                            if (saveEnabled && !isSaving) onSave()
-                        },
-                        testTag = "editor_save_button",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }
@@ -379,9 +393,34 @@ private fun SelectChipRow(
 ) {
     val colors = SwayTheme.colors
     val haptics = LocalSwayHaptics.current
+    val rowState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        rowState.scrollToItem(0)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (addChipLabel != null && onAddChipClick != null) {
+                item(key = "__add_chip__", contentType = "add_chip") {
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.primary.copy(alpha = 0.6f), CircleShape)
+                            .clickable(role = Role.Button, onClick = { haptics.soft(); onAddChipClick() })
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = addChipLabel,
+                            style = SwayTextStyles.labelLg,
+                            color = if (colors.isDark) colors.brandPurple else colors.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
             items(options, key = { it }, contentType = { "chip" }) { opt ->
                 val active = opt.equals(selected, ignoreCase = true)
                 val optHex = colorHexForOption?.invoke(opt)
@@ -419,27 +458,6 @@ private fun SelectChipRow(
                     )
                 }
             }
-            if (addChipLabel != null && onAddChipClick != null) {
-                item(key = "__add_chip__", contentType = "add_chip") {
-                    Box(
-                        modifier = Modifier
-                            .height(44.dp)
-                            .clip(CircleShape)
-                            .background(colors.surfaceCard)
-                            .border(1.dp, colors.primary.copy(alpha = 0.6f), CircleShape)
-                            .clickable(role = Role.Button, onClick = onAddChipClick)
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = addChipLabel,
-                            style = SwayTextStyles.labelLg,
-                            color = if (colors.isDark) colors.brandPurple else colors.primary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -469,21 +487,82 @@ private fun ToggleSettingRow(
                 haptics.soft()
                 onCheckedChange(next)
             },
-            colors = SwitchDefaults.colors(checkedTrackColor = colors.primary),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onPrimary,
+                checkedTrackColor = colors.primary,
+                uncheckedThumbColor = colors.onSurfaceMuted,
+                uncheckedTrackColor = if (colors.isDark) colors.surfaceRaised else colors.borderSubtle.copy(alpha = 0.6f),
+                uncheckedBorderColor = colors.borderSubtle,
+            ),
         )
     }
 }
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = if (SwayTheme.colors.isDark) SwayTheme.colors.brandPurple else SwayTheme.colors.primary,
+    focusedTextColor = SwayTheme.colors.onSurface,
+    unfocusedTextColor = SwayTheme.colors.onSurface,
+    errorTextColor = SwayTheme.colors.onSurface,
+    disabledTextColor = SwayTheme.colors.onSurface.copy(alpha = CharcoalDisabledAlpha),
+    focusedBorderColor = SwayTheme.colors.primary,
     unfocusedBorderColor = SwayTheme.colors.borderSubtle,
-    errorBorderColor = Color(0xFFEF4444),
-    focusedLabelColor = if (SwayTheme.colors.isDark) SwayTheme.colors.brandPurple else SwayTheme.colors.primary,
+    errorBorderColor = SwayTheme.colors.danger,
+    disabledBorderColor = SwayTheme.colors.borderSubtle.copy(alpha = CharcoalDisabledAlpha),
+    focusedLabelColor = SwayTheme.colors.primary,
     unfocusedLabelColor = SwayTheme.colors.onSurfaceMuted,
-    errorLabelColor = Color(0xFFEF4444),
+    errorLabelColor = SwayTheme.colors.danger,
+    disabledLabelColor = SwayTheme.colors.onSurfaceMuted.copy(alpha = CharcoalDisabledAlpha),
+    focusedPlaceholderColor = SwayTheme.colors.onSurfaceMuted,
+    unfocusedPlaceholderColor = SwayTheme.colors.onSurfaceMuted,
     focusedContainerColor = SwayTheme.colors.surfaceCard,
     unfocusedContainerColor = SwayTheme.colors.surfaceCard,
+    errorContainerColor = SwayTheme.colors.surfaceCard,
+    disabledContainerColor = SwayTheme.colors.surfaceCard,
+    cursorColor = SwayTheme.colors.primary,
+    errorCursorColor = SwayTheme.colors.danger,
+    selectionColors = TextSelectionColors(
+        handleColor = SwayTheme.colors.primary,
+        backgroundColor = SwayTheme.colors.primary.copy(alpha = 0.35f),
+    ),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun swayDatePickerColors() = DatePickerDefaults.colors(
+    containerColor = SwayTheme.colors.surfaceRaised,
+    titleContentColor = SwayTheme.colors.onSurface,
+    headlineContentColor = SwayTheme.colors.onSurface,
+    weekdayContentColor = SwayTheme.colors.onSurfaceMuted,
+    subheadContentColor = SwayTheme.colors.onSurfaceMuted,
+    navigationContentColor = SwayTheme.colors.onSurface,
+    yearContentColor = SwayTheme.colors.onSurface,
+    currentYearContentColor = SwayTheme.colors.primary,
+    selectedYearContentColor = SwayTheme.colors.onPrimary,
+    selectedYearContainerColor = SwayTheme.colors.primary,
+    dayContentColor = SwayTheme.colors.onSurface,
+    selectedDayContentColor = SwayTheme.colors.onPrimary,
+    selectedDayContainerColor = SwayTheme.colors.primary,
+    todayContentColor = SwayTheme.colors.primary,
+    todayDateBorderColor = SwayTheme.colors.primary,
+    dividerColor = SwayTheme.colors.borderSubtle,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun swayTimePickerColors() = TimePickerDefaults.colors(
+    clockDialColor = SwayTheme.colors.surfaceCard,
+    selectorColor = SwayTheme.colors.primary,
+    containerColor = SwayTheme.colors.surfaceRaised,
+    periodSelectorSelectedContainerColor = SwayTheme.colors.primary,
+    periodSelectorSelectedContentColor = SwayTheme.colors.onPrimary,
+    periodSelectorUnselectedContainerColor = SwayTheme.colors.surfaceCard,
+    periodSelectorUnselectedContentColor = SwayTheme.colors.onSurfaceMuted,
+    timeSelectorSelectedContainerColor = SwayTheme.colors.surfacePressed,
+    timeSelectorSelectedContentColor = SwayTheme.colors.onSurface,
+    timeSelectorUnselectedContainerColor = SwayTheme.colors.surfaceCard,
+    timeSelectorUnselectedContentColor = SwayTheme.colors.onSurfaceMuted,
+    clockDialSelectedContentColor = SwayTheme.colors.onPrimary,
+    clockDialUnselectedContentColor = SwayTheme.colors.onSurface,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -620,6 +699,7 @@ fun NoteEditorScreen(
     var showNewPriorityDialog by remember { mutableStateOf(false) }
     var managingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
     var renamingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
+    var deletingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
 
     val customNotebooks = remember(customOptions) {
         customOptions.filter { it.category == CustomOptionCategory.NOTEBOOK.key }
@@ -702,12 +782,24 @@ fun NoteEditorScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        if (notebook.equals(opt.name, ignoreCase = true)) notebook = "Personal"
-                        onDeleteNotebook(opt)
                         managingNotebook = null
+                        deletingNotebook = opt
                     },
-                ) { Text("Delete", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold) }
+                ) { Text("Delete", color = colors.danger, fontWeight = FontWeight.SemiBold) }
             },
+        )
+    }
+    deletingNotebook?.let { opt ->
+        SwayDeleteConfirmDialog(
+            itemName = opt.name,
+            title = "Delete \"${opt.name}\"?",
+            body = "All notes in \"${opt.name}\" will be moved to Personal.",
+            onConfirm = {
+                if (notebook.equals(opt.name, ignoreCase = true)) notebook = "Personal"
+                onDeleteNotebook(opt)
+                deletingNotebook = null
+            },
+            onDismiss = { deletingNotebook = null },
         )
     }
     renamingNotebook?.let { opt ->
@@ -731,6 +823,7 @@ fun NoteEditorScreen(
 
     EditorChrome(
         title = if (isNew) "New Note" else "Edit Note",
+        deleteItemName = initialNote.title,
         canDelete = !isNew,
         isDirty = isDirty,
         saveEnabled = saveEnabled,
@@ -852,7 +945,17 @@ fun TaskEditorScreen(
     var showTimePicker by remember { mutableStateOf(false) }
     var showNewStatusDialog by remember { mutableStateOf(false) }
     var showNewLabelDialog by remember { mutableStateOf(false) }
+    var showCustomReminderDialog by remember { mutableStateOf(false) }
+    var reminderHint by remember { mutableStateOf<String?>(null) }
     var deletingStatus by remember { mutableStateOf<CustomOptionEntity?>(null) }
+
+    val hasDueDateTime = dueDateMillis != null && dueTimeMinutes != null
+    val currentReminderIsPast = remember(dueDateMillis, dueTimeMinutes, reminderOffset) {
+        hasDueDateTime && reminderOffset != null && SwayReminderMath.isPast(dueDateMillis!!, dueTimeMinutes!!, reminderOffset!!)
+    }
+    val reminderChangedAndInvalid = reminderOffset != initialTask.reminderOffsetMinutes &&
+        reminderOffset != null &&
+        (!hasDueDateTime || currentReminderIsPast)
 
     val customStatuses = remember(customOptions) {
         customOptions.filter { it.category == CustomOptionCategory.TASK_STATUS.key }
@@ -867,7 +970,7 @@ fun TaskEditorScreen(
         (SwayDefaults.defaultTaskLabels.map { it.first } + customLabels.map { it.name }).distinctBy { it.lowercase() }
     }
 
-    val isValid = title.trim().isNotEmpty()
+    val isValid = title.trim().isNotEmpty() && !reminderChangedAndInvalid
     val isDirty = SwaySaveRules.textDiffers(title, initialTask.title) ||
         SwaySaveRules.textDiffers(descValue.text, initialTask.description) ||
         status != initialTask.status ||
@@ -884,6 +987,7 @@ fun TaskEditorScreen(
         val state = rememberDatePickerState(initialSelectedDateMillis = seed + tzOffset)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
+            colors = swayDatePickerColors(),
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -893,10 +997,10 @@ fun TaskEditorScreen(
                         }
                         showDatePicker = false
                     },
-                ) { Text("Select") }
+                ) { Text("Select", color = colors.primary, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
-        ) { DatePicker(state = state) }
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel", color = colors.onSurfaceMuted) } },
+        ) { DatePicker(state = state, colors = swayDatePickerColors()) }
     }
 
     if (showTimePicker) {
@@ -904,16 +1008,17 @@ fun TaskEditorScreen(
         val state = rememberTimePickerState(initialHour = seed / 60, initialMinute = seed % 60, is24Hour = is24Hour)
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
+            containerColor = colors.surfaceRaised,
             confirmButton = {
                 TextButton(
                     onClick = {
                         dueTimeMinutes = state.hour * 60 + state.minute
                         showTimePicker = false
                     },
-                ) { Text("Set Time") }
+                ) { Text("Set Time", color = colors.primary, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } },
-            text = { TimePicker(state = state) },
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel", color = colors.onSurfaceMuted) } },
+            text = { TimePicker(state = state, colors = swayTimePickerColors()) },
         )
     }
 
@@ -944,23 +1049,30 @@ fun TaskEditorScreen(
         )
     }
     deletingStatus?.let { opt ->
-        AlertDialog(
-            onDismissRequest = { deletingStatus = null },
-            containerColor = colors.surfaceRaised,
-            title = { Text("Delete \"${opt.name}\"?", style = SwayTextStyles.titleLg, color = colors.onSurface) },
-            text = { Text("Tasks with this status will move to To Do.", style = SwayTextStyles.bodyMd, color = colors.onSurfaceMuted) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (status == SwaySaveRules.toCustomStatusKey(opt.name)) status = TaskStatus.TODO.key
-                        onDeleteCustomStatus(opt)
-                        deletingStatus = null
-                    },
-                ) { Text("Delete", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold) }
+        SwayDeleteConfirmDialog(
+            itemName = opt.name,
+            title = "Delete \"${opt.name}\"?",
+            body = "Tasks with status \"${opt.name}\" will move to To Do.",
+            onConfirm = {
+                if (status == SwaySaveRules.toCustomStatusKey(opt.name)) status = TaskStatus.TODO.key
+                onDeleteCustomStatus(opt)
+                deletingStatus = null
             },
-            dismissButton = {
-                TextButton(onClick = { deletingStatus = null }) { Text("Cancel", color = colors.onSurfaceMuted) }
+            onDismiss = { deletingStatus = null },
+        )
+    }
+
+    if (showCustomReminderDialog && hasDueDateTime) {
+        CustomReminderOffsetDialog(
+            initialOffsetMinutes = reminderOffset,
+            isOffsetPast = { offset -> SwayReminderMath.isPast(dueDateMillis!!, dueTimeMinutes!!, offset) },
+            onConfirm = { chosenOffset ->
+                if (reminderOffset == null) onRequestNotificationPermission()
+                reminderOffset = chosenOffset
+                reminderHint = null
+                showCustomReminderDialog = false
             },
+            onDismiss = { showCustomReminderDialog = false },
         )
     }
 
@@ -970,6 +1082,7 @@ fun TaskEditorScreen(
 
     EditorChrome(
         title = if (isNew) "New Task" else "Edit Task",
+        deleteItemName = initialTask.title,
         canDelete = !isNew,
         isDirty = isDirty,
         saveEnabled = saveEnabled,
@@ -991,7 +1104,7 @@ fun TaskEditorScreen(
                         colorKey = colorKey,
                         dueDateMillis = dueDateMillis,
                         dueTimeMinutes = dueTimeMinutes,
-                        reminderOffsetMinutes = if (dueDateMillis != null) reminderOffset else null,
+                        reminderOffsetMinutes = if (dueDateMillis != null && dueTimeMinutes != null) reminderOffset else null,
                         completedAt = if (isDoneNow) initialTask.completedAt ?: System.currentTimeMillis() else null,
                     ),
                 )
@@ -1044,7 +1157,7 @@ fun TaskEditorScreen(
                 value = dueDateMillis?.let { DateUtils.formatMediumDate(it) } ?: "No date",
                 icon = Icons.Rounded.CalendarToday,
                 onClick = { showDatePicker = true },
-                onClear = dueDateMillis?.let { { dueDateMillis = null; reminderOffset = null } },
+                onClear = dueDateMillis?.let { { dueDateMillis = null; reminderOffset = null; reminderHint = null } },
                 modifier = Modifier.weight(1f),
             )
             PickerFieldButton(
@@ -1052,23 +1165,72 @@ fun TaskEditorScreen(
                 value = dueTimeMinutes?.let { DateUtils.formatMinutesOfDay(is24Hour, it) } ?: "No time",
                 icon = Icons.Rounded.Schedule,
                 onClick = { showTimePicker = true },
-                onClear = dueTimeMinutes?.let { { dueTimeMinutes = null } },
+                onClear = dueTimeMinutes?.let { { dueTimeMinutes = null; reminderOffset = null; reminderHint = null } },
                 modifier = Modifier.weight(1f),
             )
         }
-        if (dueDateMillis != null) {
+        val taskReminderOptions = remember(reminderOffset) {
+            buildList {
+                add(ReminderOffset.OFF.label)
+                if (ReminderOffset.isCustom(reminderOffset)) {
+                    add(ReminderOffset.formatLabel(reminderOffset))
+                }
+                ReminderOffset.entries.filter { it != ReminderOffset.OFF }.forEach { add(it.label) }
+            }
+        }
+        val taskReminderSelected = ReminderOffset.formatLabel(reminderOffset)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SelectChipRow(
                 label = "Reminder",
-                options = ReminderOffset.entries.map { it.label },
-                selected = ReminderOffset.fromMinutes(reminderOffset).label,
-                onSelect = { lbl ->
-                    val chosen = ReminderOffset.entries.first { it.label == lbl }.minutes
-                    if (chosen != null && reminderOffset == null) {
-                        onRequestNotificationPermission()
+                options = taskReminderOptions,
+                selected = taskReminderSelected,
+                addChipLabel = "+ Custom",
+                onAddChipClick = {
+                    if (!hasDueDateTime) {
+                        reminderHint = "Add a due date and time to set a reminder before it."
+                    } else {
+                        reminderHint = null
+                        showCustomReminderDialog = true
                     }
-                    reminderOffset = chosen
+                },
+                onSelect = { lbl ->
+                    val preset = ReminderOffset.entries.firstOrNull { it.label == lbl }
+                    val chosen = when {
+                        preset != null -> preset.minutes
+                        lbl == ReminderOffset.formatLabel(reminderOffset) -> reminderOffset
+                        else -> null
+                    }
+                    if (chosen == null) {
+                        reminderOffset = null
+                        reminderHint = null
+                    } else if (!hasDueDateTime) {
+                        reminderHint = "Add a due date and time to set a reminder before it."
+                    } else if (SwayReminderMath.isPast(dueDateMillis!!, dueTimeMinutes!!, chosen)) {
+                        reminderHint = "That reminder time has already passed."
+                    } else {
+                        if (reminderOffset == null) onRequestNotificationPermission()
+                        reminderOffset = chosen
+                        reminderHint = null
+                    }
                 },
             )
+            val taskInlineHint = when {
+                !hasDueDateTime -> "Add a due date and time to set a reminder before it."
+                reminderHint != null -> reminderHint
+                currentReminderIsPast -> "This reminder time has already passed."
+                else -> null
+            }
+            if (taskInlineHint != null) {
+                Text(
+                    text = taskInlineHint,
+                    style = SwayTextStyles.bodySm,
+                    color = if (!hasDueDateTime && reminderHint == null) {
+                        colors.onSurfaceMuted
+                    } else {
+                        colors.danger
+                    },
+                )
+            }
         }
         SelectChipRow(
             label = "Label",
@@ -1111,13 +1273,22 @@ fun EventEditorScreen(
     var isSaving by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var editingStartTime by remember { mutableStateOf<Boolean?>(null) }
+    var showCustomReminderDialog by remember { mutableStateOf(false) }
+    var reminderHint by remember { mutableStateOf<String?>(null) }
+
+    val currentReminderIsPast = remember(dateMillis, startMin, reminderOffset) {
+        reminderOffset != null && SwayReminderMath.isPast(dateMillis, startMin, reminderOffset!!)
+    }
+    val reminderChangedAndInvalid = reminderOffset != initialEvent.reminderOffsetMinutes &&
+        reminderOffset != null &&
+        currentReminderIsPast
 
     val titleRequester = remember { BringIntoViewRequester() }
     val notesRequester = remember { BringIntoViewRequester() }
     val notesFocus = remember { FocusRequester() }
 
     val timeValid = endMin > startMin
-    val isValid = title.trim().isNotEmpty() && timeValid
+    val isValid = title.trim().isNotEmpty() && timeValid && !reminderChangedAndInvalid
     val isDirty = SwaySaveRules.textDiffers(title, initialEvent.title) ||
         SwaySaveRules.textDiffers(notesValue.text, initialEvent.notes) ||
         dateMillis != initialEvent.dateMillis ||
@@ -1134,6 +1305,7 @@ fun EventEditorScreen(
         val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis + tzOffset)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
+            colors = swayDatePickerColors(),
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1143,10 +1315,10 @@ fun EventEditorScreen(
                         }
                         showDatePicker = false
                     },
-                ) { Text("Select") }
+                ) { Text("Select", color = colors.primary, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
-        ) { DatePicker(state = state) }
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel", color = colors.onSurfaceMuted) } },
+        ) { DatePicker(state = state, colors = swayDatePickerColors()) }
     }
 
     editingStartTime?.let { isStart ->
@@ -1154,6 +1326,7 @@ fun EventEditorScreen(
         val state = rememberTimePickerState(initialHour = current / 60, initialMinute = current % 60, is24Hour = is24Hour)
         AlertDialog(
             onDismissRequest = { editingStartTime = null },
+            containerColor = colors.surfaceRaised,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1166,16 +1339,31 @@ fun EventEditorScreen(
                         }
                         editingStartTime = null
                     },
-                ) { Text("Set Time") }
+                ) { Text("Set Time", color = colors.primary, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { editingStartTime = null }) { Text("Cancel") } },
-            text = { TimePicker(state = state) },
+            dismissButton = { TextButton(onClick = { editingStartTime = null }) { Text("Cancel", color = colors.onSurfaceMuted) } },
+            text = { TimePicker(state = state, colors = swayTimePickerColors()) },
+        )
+    }
+
+    if (showCustomReminderDialog) {
+        CustomReminderOffsetDialog(
+            initialOffsetMinutes = reminderOffset,
+            isOffsetPast = { offset -> SwayReminderMath.isPast(dateMillis, startMin, offset) },
+            onConfirm = { chosenOffset ->
+                if (reminderOffset == null) onRequestNotificationPermission()
+                reminderOffset = chosenOffset
+                reminderHint = null
+                showCustomReminderDialog = false
+            },
+            onDismiss = { showCustomReminderDialog = false },
         )
     }
 
     // Required order: Title, Notes, Date, Start/End, toggles, Reminder, Color
     EditorChrome(
         title = if (isNew) "New Event" else "Edit Event",
+        deleteItemName = initialEvent.title,
         canDelete = !isNew,
         isDirty = isDirty,
         saveEnabled = saveEnabled,
@@ -1251,18 +1439,58 @@ fun EventEditorScreen(
         }
         ToggleSettingRow("Focus Block", isFocus) { isFocus = it; if (it) isBreak = false }
         ToggleSettingRow("Mark as Break", isBreak) { isBreak = it; if (it) isFocus = false }
-        SelectChipRow(
-            label = "Reminder",
-            options = ReminderOffset.entries.map { it.label },
-            selected = ReminderOffset.fromMinutes(reminderOffset).label,
-            onSelect = { lbl ->
-                val chosen = ReminderOffset.entries.first { it.label == lbl }.minutes
-                if (chosen != null && reminderOffset == null) {
-                    onRequestNotificationPermission()
+        val eventReminderOptions = remember(reminderOffset) {
+            buildList {
+                add(ReminderOffset.OFF.label)
+                if (ReminderOffset.isCustom(reminderOffset)) {
+                    add(ReminderOffset.formatLabel(reminderOffset))
                 }
-                reminderOffset = chosen
-            },
-        )
+                ReminderOffset.entries.filter { it != ReminderOffset.OFF }.forEach { add(it.label) }
+            }
+        }
+        val eventReminderSelected = ReminderOffset.formatLabel(reminderOffset)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SelectChipRow(
+                label = "Reminder",
+                options = eventReminderOptions,
+                selected = eventReminderSelected,
+                addChipLabel = "+ Custom",
+                onAddChipClick = {
+                    reminderHint = null
+                    showCustomReminderDialog = true
+                },
+                onSelect = { lbl ->
+                    val preset = ReminderOffset.entries.firstOrNull { it.label == lbl }
+                    val chosen = when {
+                        preset != null -> preset.minutes
+                        lbl == ReminderOffset.formatLabel(reminderOffset) -> reminderOffset
+                        else -> null
+                    }
+                    if (chosen == null) {
+                        reminderOffset = null
+                        reminderHint = null
+                    } else if (SwayReminderMath.isPast(dateMillis, startMin, chosen)) {
+                        reminderHint = "That reminder time has already passed."
+                    } else {
+                        if (reminderOffset == null) onRequestNotificationPermission()
+                        reminderOffset = chosen
+                        reminderHint = null
+                    }
+                },
+            )
+            val eventInlineHint = when {
+                reminderHint != null -> reminderHint
+                currentReminderIsPast -> "This reminder time has already passed."
+                else -> null
+            }
+            if (eventInlineHint != null) {
+                Text(
+                    text = eventInlineHint,
+                    style = SwayTextStyles.bodySm,
+                    color = colors.danger,
+                )
+            }
+        }
         ColorTintPicker(selectedKey = colorKey, onSelect = { colorKey = it })
     }
 }
@@ -1317,7 +1545,11 @@ fun GoalEditorScreen(
 
     var datePickerMode by remember { mutableStateOf<String?>(null) } // "start" | "end"
     var showReminderTimePicker by remember { mutableStateOf(false) }
+    var showCustomReminderDialog by remember { mutableStateOf(false) }
+    var goalReminderHint by remember { mutableStateOf<String?>(null) }
     var showNewActivityDialog by remember { mutableStateOf(false) }
+    var showNewUnitDialogFor by remember { mutableStateOf<GoalType?>(null) }
+    var pendingDeleteMilestoneIdx by remember { mutableStateOf<Int?>(null) }
 
     val goalType = GoalType.fromKey(goalTypeKey)
     val goalPeriod = GoalPeriod.fromKey(periodKey)
@@ -1327,6 +1559,32 @@ fun GoalEditorScreen(
     val activityNames = remember(customActivities) {
         (SwayDefaults.defaultFitnessActivities + customActivities.map { it.name }).distinctBy { it.lowercase() }
     }
+    val habitUnitOptions = remember(customOptions, unit, goalType) {
+        val custom = customOptions.filter { it.category == CustomOptionCategory.GOAL_UNIT_HABIT.key }.map { it.name }
+        val activeCustom = if (goalType == GoalType.HABIT && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
+        (SwayDefaults.habitUnits + custom + activeCustom).distinctBy { it.lowercase() }
+    }
+    val fitnessUnitOptions = remember(customOptions, unit, goalType) {
+        val custom = customOptions.filter { it.category == CustomOptionCategory.GOAL_UNIT_FITNESS.key }.map { it.name }
+        val activeCustom = if (goalType == GoalType.FITNESS && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
+        (SwayDefaults.fitnessUnits + custom + activeCustom).distinctBy { it.lowercase() }
+    }
+    val studyUnitOptions = remember(customOptions, unit, goalType) {
+        val custom = customOptions.filter { it.category == CustomOptionCategory.GOAL_UNIT_STUDY.key }.map { it.name }
+        val activeCustom = if (goalType == GoalType.STUDY && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
+        (SwayDefaults.studyUnits + custom + activeCustom).distinctBy { it.lowercase() }
+    }
+    val goalReminderNoUpcoming = remember(reminderEnabled, reminderTimeMin, activeDaysMask, startDateMillis, endDateMillis) {
+        reminderEnabled && SwayReminderMath.computeNextGoalTimeTriggerMillis(
+            timeMinutes = reminderTimeMin,
+            activeDaysMask = activeDaysMask,
+            startDateMillis = startDateMillis,
+            endDateMillis = endDateMillis,
+        ) == null
+    }
+    val goalReminderChangedInvalid = reminderEnabled &&
+        (reminderEnabled != initialGoal.isReminderEnabled || reminderTimeMin != initialGoal.reminderTimeMinutes || activeDaysMask != initialGoal.activeDaysMask) &&
+        goalReminderNoUpcoming
 
     val parsedTarget = targetText.toDoubleOrNull() ?: 0.0
     val targetValid = when (goalType) {
@@ -1334,7 +1592,7 @@ fun GoalEditorScreen(
         GoalType.HABIT -> isYesNo || parsedTarget > 0.0
         else -> parsedTarget > 0.0
     }
-    val isValid = title.trim().isNotEmpty() && targetValid
+    val isValid = title.trim().isNotEmpty() && targetValid && !goalReminderChangedInvalid
     val initialMilestonesSig = remember(initialMilestones) { initialMilestones.map { it.title to it.isDone } }
     val currentMilestonesSig = milestones.map { it.title to it.isDone }
     val isDirty = SwaySaveRules.textDiffers(title, initialGoal.title) ||
@@ -1361,6 +1619,7 @@ fun GoalEditorScreen(
         val state = rememberDatePickerState(initialSelectedDateMillis = seed + tzOffset)
         DatePickerDialog(
             onDismissRequest = { datePickerMode = null },
+            colors = swayDatePickerColors(),
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1371,21 +1630,22 @@ fun GoalEditorScreen(
                         }
                         datePickerMode = null
                     },
-                ) { Text("Select") }
+                ) { Text("Select", color = colors.primary, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { datePickerMode = null }) { Text("Cancel") } },
-        ) { DatePicker(state = state) }
+            dismissButton = { TextButton(onClick = { datePickerMode = null }) { Text("Cancel", color = colors.onSurfaceMuted) } },
+        ) { DatePicker(state = state, colors = swayDatePickerColors()) }
     }
 
     if (showReminderTimePicker) {
         val state = rememberTimePickerState(initialHour = reminderTimeMin / 60, initialMinute = reminderTimeMin % 60, is24Hour = is24Hour)
         AlertDialog(
             onDismissRequest = { showReminderTimePicker = false },
+            containerColor = colors.surfaceRaised,
             confirmButton = {
-                TextButton(onClick = { reminderTimeMin = state.hour * 60 + state.minute; showReminderTimePicker = false }) { Text("Set Time") }
+                TextButton(onClick = { reminderTimeMin = state.hour * 60 + state.minute; showReminderTimePicker = false }) { Text("Set Time", color = colors.primary, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { showReminderTimePicker = false }) { Text("Cancel") } },
-            text = { TimePicker(state = state) },
+            dismissButton = { TextButton(onClick = { showReminderTimePicker = false }) { Text("Cancel", color = colors.onSurfaceMuted) } },
+            text = { TimePicker(state = state, colors = swayTimePickerColors()) },
         )
     }
 
@@ -1400,6 +1660,67 @@ fun GoalEditorScreen(
             },
             onDismiss = { showNewActivityDialog = false },
         )
+    }
+
+    showNewUnitDialogFor?.let { type ->
+        val (cat, existing) = when (type) {
+            GoalType.HABIT -> CustomOptionCategory.GOAL_UNIT_HABIT to habitUnitOptions
+            GoalType.FITNESS -> CustomOptionCategory.GOAL_UNIT_FITNESS to fitnessUnitOptions
+            else -> CustomOptionCategory.GOAL_UNIT_STUDY to studyUnitOptions
+        }
+        CustomOptionDialog(
+            title = "Custom unit",
+            label = "Unit name",
+            existingNames = existing,
+            onConfirm = { name, color ->
+                onAddCustomOption(cat, name, color)
+                unit = name
+                showNewUnitDialogFor = null
+            },
+            onDismiss = { showNewUnitDialogFor = null },
+        )
+    }
+
+    if (showCustomReminderDialog) {
+        CustomGoalReminderDialog(
+            initialTimeMinutes = reminderTimeMin,
+            initialDaysMask = activeDaysMask,
+            is24Hour = is24Hour,
+            isNoUpcomingTrigger = { timeMin, daysMask ->
+                SwayReminderMath.computeNextGoalTimeTriggerMillis(
+                    timeMinutes = timeMin,
+                    activeDaysMask = daysMask,
+                    startDateMillis = startDateMillis,
+                    endDateMillis = endDateMillis,
+                ) == null
+            },
+            onConfirm = { timeMin, daysMask ->
+                if (!reminderEnabled) onRequestNotificationPermission()
+                reminderEnabled = true
+                reminderTimeMin = timeMin
+                activeDaysMask = daysMask
+                goalReminderHint = null
+                showCustomReminderDialog = false
+            },
+            onDismiss = { showCustomReminderDialog = false },
+        )
+    }
+
+    pendingDeleteMilestoneIdx?.let { delIdx ->
+        val milestone = milestones.getOrNull(delIdx)
+        if (milestone != null) {
+            SwayDeleteConfirmDialog(
+                itemName = milestone.title,
+                title = "Delete milestone?",
+                onConfirm = {
+                    milestones = milestones.filterIndexed { i, _ -> i != delIdx }
+                    pendingDeleteMilestoneIdx = null
+                },
+                onDismiss = { pendingDeleteMilestoneIdx = null },
+            )
+        } else {
+            pendingDeleteMilestoneIdx = null
+        }
     }
 
     val titleRequester = remember { BringIntoViewRequester() }
@@ -1418,6 +1739,7 @@ fun GoalEditorScreen(
 
     EditorChrome(
         title = if (isNew) "New Goal" else "Edit Goal",
+        deleteItemName = initialGoal.title,
         canDelete = !isNew,
         isDirty = isDirty,
         saveEnabled = saveEnabled,
@@ -1480,12 +1802,12 @@ fun GoalEditorScreen(
                 val chosen = GoalType.entries.first { it.label == lbl }
                 goalTypeKey = chosen.key
                 when (chosen) {
-                    GoalType.HABIT -> if (unit !in SwayDefaults.habitUnits) unit = "times"
+                    GoalType.HABIT -> if (habitUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = "times"
                     GoalType.FITNESS -> {
-                        if (unit !in SwayDefaults.fitnessUnits) unit = "reps"
+                        if (fitnessUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = "reps"
                         if (activityName.isBlank()) activityName = SwayDefaults.defaultFitnessActivities.first()
                     }
-                    GoalType.STUDY -> if (unit !in SwayDefaults.studyUnits) unit = "lessons"
+                    GoalType.STUDY -> if (studyUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = "lessons"
                     GoalType.PROJECT -> unit = "milestones"
                 }
             },
@@ -1496,7 +1818,14 @@ fun GoalEditorScreen(
             GoalType.HABIT -> {
                 ToggleSettingRow("Simple yes/no habit", isYesNo) { isYesNo = it }
                 if (!isYesNo) {
-                    SelectChipRow("Unit", SwayDefaults.habitUnits, unit, onSelect = { unit = it })
+                    SelectChipRow(
+                        label = "Unit",
+                        options = habitUnitOptions,
+                        selected = unit,
+                        onSelect = { unit = it },
+                        addChipLabel = "+ Custom",
+                        onAddChipClick = { showNewUnitDialogFor = GoalType.HABIT },
+                    )
                     OutlinedTextField(
                         value = targetText,
                         onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
@@ -1518,7 +1847,14 @@ fun GoalEditorScreen(
                     addChipLabel = "+ Custom",
                     onAddChipClick = { showNewActivityDialog = true },
                 )
-                SelectChipRow("Unit", SwayDefaults.fitnessUnits, unit, onSelect = { unit = it })
+                SelectChipRow(
+                    label = "Unit",
+                    options = fitnessUnitOptions,
+                    selected = unit,
+                    onSelect = { unit = it },
+                    addChipLabel = "+ Custom",
+                    onAddChipClick = { showNewUnitDialogFor = GoalType.FITNESS },
+                )
                 OutlinedTextField(
                     value = targetText,
                     onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
@@ -1531,7 +1867,14 @@ fun GoalEditorScreen(
                 )
             }
             GoalType.STUDY -> {
-                SelectChipRow("Unit", SwayDefaults.studyUnits, unit, onSelect = { unit = it })
+                SelectChipRow(
+                    label = "Unit",
+                    options = studyUnitOptions,
+                    selected = unit,
+                    onSelect = { unit = it },
+                    addChipLabel = "+ Custom",
+                    onAddChipClick = { showNewUnitDialogFor = GoalType.STUDY },
+                )
                 OutlinedTextField(
                     value = targetText,
                     onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
@@ -1597,8 +1940,8 @@ fun GoalEditorScreen(
                                     milestones = copy
                                 }) { Icon(Icons.Rounded.ArrowDownward, "Move down", tint = colors.onSurfaceMuted, modifier = Modifier.size(18.dp)) }
                             }
-                            IconButton(onClick = { milestones = milestones.filterIndexed { i, _ -> i != idx } }) {
-                                Icon(Icons.Rounded.DeleteOutline, "Remove", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { pendingDeleteMilestoneIdx = idx }) {
+                                Icon(Icons.Rounded.DeleteOutline, "Remove", tint = colors.danger, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1646,23 +1989,77 @@ fun GoalEditorScreen(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(letter, style = SwayTextStyles.labelMd, color = if (active) Color.White else colors.onSurfaceMuted)
+                        Text(letter, style = SwayTextStyles.labelMd, color = if (active) colors.onPrimary else colors.onSurfaceMuted)
                     }
                 }
             }
         }
-        ToggleSettingRow("Goal Reminder", reminderEnabled) { enabled ->
-            if (enabled && !reminderEnabled) onRequestNotificationPermission()
-            reminderEnabled = enabled
+        val presetGoalTimes = remember { listOf(8 * 60, 12 * 60, 18 * 60, 21 * 60) }
+        val activeReminderLabel = remember(reminderEnabled, reminderTimeMin, is24Hour) {
+            if (!reminderEnabled) "Off" else DateUtils.formatMinutesOfDay(is24Hour, reminderTimeMin)
         }
-        if (reminderEnabled) {
-            PickerFieldButton(
-                label = "Reminder time",
-                value = DateUtils.formatMinutesOfDay(is24Hour, reminderTimeMin),
-                icon = Icons.Rounded.Schedule,
-                onClick = { showReminderTimePicker = true },
-                modifier = Modifier.fillMaxWidth(),
+        val goalReminderOptions = remember(reminderEnabled, reminderTimeMin, is24Hour) {
+            buildList {
+                add("Off")
+                if (reminderEnabled && reminderTimeMin !in presetGoalTimes) {
+                    add(DateUtils.formatMinutesOfDay(is24Hour, reminderTimeMin))
+                }
+                presetGoalTimes.forEach { add(DateUtils.formatMinutesOfDay(is24Hour, it)) }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SelectChipRow(
+                label = "Goal Reminder",
+                options = goalReminderOptions,
+                selected = activeReminderLabel,
+                addChipLabel = "+ Custom",
+                onAddChipClick = {
+                    goalReminderHint = null
+                    showCustomReminderDialog = true
+                },
+                onSelect = { lbl ->
+                    if (lbl == "Off") {
+                        reminderEnabled = false
+                        goalReminderHint = null
+                    } else {
+                        val chosenMin = presetGoalTimes.firstOrNull { DateUtils.formatMinutesOfDay(is24Hour, it) == lbl }
+                            ?: reminderTimeMin
+                        val nextTrigger = SwayReminderMath.computeNextGoalTimeTriggerMillis(
+                            timeMinutes = chosenMin,
+                            activeDaysMask = activeDaysMask,
+                            startDateMillis = startDateMillis,
+                            endDateMillis = endDateMillis,
+                        )
+                        if (nextTrigger == null) {
+                            goalReminderHint = "That reminder time has already passed for the selected days."
+                        } else {
+                            if (!reminderEnabled) onRequestNotificationPermission()
+                            reminderEnabled = true
+                            reminderTimeMin = chosenMin
+                            goalReminderHint = null
+                        }
+                    }
+                },
             )
+            if (reminderEnabled) {
+                Text(
+                    text = "Repeats: ${SwayDefaults.formatDaysMask(activeDaysMask)} \u2022 ${DateUtils.formatMinutesOfDay(is24Hour, reminderTimeMin)}",
+                    style = SwayTextStyles.bodySm,
+                    color = colors.onSurfaceMuted,
+                )
+            }
+            val gHint = when {
+                goalReminderHint != null -> goalReminderHint
+                goalReminderNoUpcoming -> "That reminder time has already passed for the selected days."
+                else -> null
+            }
+            if (gHint != null) {
+                Text(
+                    text = gHint,
+                    style = SwayTextStyles.bodySm,
+                    color = colors.danger,
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Icon", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
@@ -1681,7 +2078,7 @@ fun GoalEditorScreen(
                         Icon(
                             imageVector = goalIconForKey(key),
                             contentDescription = key,
-                            tint = if (active) Color.White else colors.onSurfaceMuted,
+                            tint = if (active) colors.onPrimary else colors.onSurfaceMuted,
                             modifier = Modifier.size(22.dp),
                         )
                     }

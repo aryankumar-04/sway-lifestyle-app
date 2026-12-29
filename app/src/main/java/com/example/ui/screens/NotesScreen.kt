@@ -70,6 +70,7 @@ import com.example.ui.NotesSubRoute
 import com.example.ui.NotesUiState
 import com.example.ui.components.CustomOptionDialog
 import com.example.ui.components.NoteCardWatermark
+import com.example.ui.components.SwayDeleteConfirmDialog
 import com.example.ui.components.SwayBadge
 import com.example.ui.components.SwayEmptyCard
 import com.example.ui.components.SwaySectionHeader
@@ -132,7 +133,7 @@ fun NotesScreen(
                         managingNotebook = null
                         deletingNotebook = opt
                     },
-                ) { Text("Delete", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold) }
+                ) { Text("Delete", color = colors.danger, fontWeight = FontWeight.SemiBold) }
             },
         )
     }
@@ -152,30 +153,15 @@ fun NotesScreen(
     }
 
     deletingNotebook?.let { opt ->
-        AlertDialog(
-            onDismissRequest = { deletingNotebook = null },
-            containerColor = colors.surfaceRaised,
-            title = { Text("Delete \"${opt.name}\"?", style = SwayTextStyles.titleLg, color = colors.onSurface) },
-            text = {
-                Text(
-                    "All notes inside this notebook will be moved to Personal.",
-                    style = SwayTextStyles.bodyMd,
-                    color = colors.onSurfaceMuted,
-                )
+        SwayDeleteConfirmDialog(
+            itemName = opt.name,
+            title = "Delete \"${opt.name}\"?",
+            body = "All notes inside \"${opt.name}\" will be moved to Personal.",
+            onConfirm = {
+                onDeleteNotebook(opt)
+                deletingNotebook = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteNotebook(opt)
-                        deletingNotebook = null
-                    },
-                ) { Text("Delete", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingNotebook = null }) {
-                    Text("Cancel", color = colors.onSurfaceMuted)
-                }
-            },
+            onDismiss = { deletingNotebook = null },
         )
     }
 

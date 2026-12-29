@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,6 +116,11 @@ fun UpcomingRemindersScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(colors.surfaceCard)
+                                .border(
+                                    width = if (colors.isDark) 1.dp else 0.dp,
+                                    color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                                    shape = RoundedCornerShape(20.dp),
+                                )
                                 .clickable(role = Role.Button) { onItemClick(item) }
                                 .heightIn(min = 64.dp)
                                 .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),

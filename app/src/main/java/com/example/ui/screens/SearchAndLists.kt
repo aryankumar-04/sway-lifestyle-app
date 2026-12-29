@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
@@ -389,6 +390,11 @@ private fun SearchRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(colors.surfaceCard)
+            .border(
+                width = if (colors.isDark) 1.dp else 0.dp,
+                color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                shape = RoundedCornerShape(20.dp),
+            )
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 60.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -669,11 +675,24 @@ fun UpcomingEventsScreen(
                                     )
                                 }
                             }
-                            Text(
-                                text = upcoming.startTimeText,
-                                style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
-                                color = colors.onSurfaceMuted,
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (upcoming.event.reminderOffsetMinutes != null) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Alarm,
+                                        contentDescription = "Reminder set",
+                                        tint = colors.accentForKey(upcoming.event.colorKey),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                                Text(
+                                    text = upcoming.startTimeText,
+                                    style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                                    color = colors.onSurfaceMuted,
+                                )
+                            }
                         }
                     }
                 }

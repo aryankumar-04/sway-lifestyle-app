@@ -200,7 +200,7 @@ fun TasksScreen(
                     Text(
                         text = "Overdue",
                         style = SwayTextStyles.titleMd,
-                        color = if (colors.isDark) Color(0xFFF87171) else Color(0xFFDC2626),
+                        color = colors.danger,
                     )
                 }
                 items(
@@ -350,7 +350,12 @@ fun TasksScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(colors.cardLavender)
+                        .background(colors.largeCardSurface)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
                         .padding(20.dp),
                 ) {
                     Text(
@@ -551,7 +556,7 @@ private fun CompletedTaskRow(
                                 start.y + (mid.y - start.y) * firstLeg,
                             )
                             drawLine(
-                                color = Color.White,
+                                color = colors.onPrimary,
                                 start = start,
                                 end = pMid,
                                 strokeWidth = 2.dp.toPx(),
@@ -563,7 +568,7 @@ private fun CompletedTaskRow(
                                     mid.y + (end.y - mid.y) * secondLeg,
                                 )
                                 drawLine(
-                                    color = Color.White,
+                                    color = colors.onPrimary,
                                     start = mid,
                                     end = pEnd,
                                     strokeWidth = 2.dp.toPx(),

@@ -153,7 +153,7 @@ fun CreateScreen(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val dismissOnScroll = rememberDismissKeyboardOnLargeScroll(imeVisible = imeVisible)
-    val greetingName = uiState.userName.ifBlank { "Friend" }
+    val greetingText = if (uiState.userName.isBlank()) "Hi \uD83D\uDC4B" else "Hi, ${uiState.userName} \uD83D\uDC4B"
     val quote = uiState.dailyQuote
 
     // Consume leftover horizontal overscroll/flings inside the Actions row so swiping never flips to Notes.
@@ -206,7 +206,7 @@ fun CreateScreen(
             item(key = "create_header", contentType = "header") {
                 SwayTopHeader(
                     onProfileClick = onProfileClick,
-                    greetingText = "Hi, $greetingName \uD83D\uDC4B",
+                    greetingText = greetingText,
                     firstActionIcon = Icons.Rounded.Search,
                     firstActionDescription = stringResource(R.string.cd_search),
                     onFirstActionClick = onSearchClick,
@@ -284,6 +284,11 @@ fun CreateScreen(
                         .swayPressScale(pressed)
                         .clip(RoundedCornerShape(24.dp))
                         .background(colors.surfaceCard)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
                         .clickable(
                             interactionSource = interactionSource,
                             indication = androidx.compose.material3.ripple(bounded = true),
@@ -522,7 +527,12 @@ fun CreateScreen(
                         .fillMaxWidth()
                         .testTag("daily_quote_card")
                         .clip(RoundedCornerShape(24.dp))
-                        .background(colors.cardLavender)
+                        .background(colors.largeCardSurface)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

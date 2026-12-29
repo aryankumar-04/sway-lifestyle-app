@@ -62,6 +62,7 @@ import com.example.data.GoalProgressSummary
 import com.example.data.GoalType
 import com.example.data.SwaySaveRules
 import com.example.data.formatGoalAmount
+import com.example.ui.components.SwayDeleteConfirmDialog
 import com.example.ui.components.SwayPrimaryButton
 import com.example.ui.components.SwayStripedProgressBar
 import com.example.ui.components.swayAnimatedFieldColors
@@ -90,8 +91,34 @@ fun GoalDetailsScreen(
     var logAmountText by remember { mutableStateOf("1") }
     var logNote by remember { mutableStateOf("") }
     var milestoneTitle by remember { mutableStateOf("") }
+    var pendingDeleteLog by remember { mutableStateOf<GoalLogEntity?>(null) }
+    var pendingDeleteMilestone by remember { mutableStateOf<GoalMilestoneEntity?>(null) }
 
     BackHandler(onBack = onBack)
+
+    pendingDeleteLog?.let { log ->
+        SwayDeleteConfirmDialog(
+            itemName = "+${formatGoalAmount(log.amount)} ${goal.unit} (${DateUtils.formatMediumDate(log.dateMillis)})",
+            title = "Delete goal log?",
+            onConfirm = {
+                pendingDeleteLog = null
+                onDeleteLog(log)
+            },
+            onDismiss = { pendingDeleteLog = null },
+        )
+    }
+
+    pendingDeleteMilestone?.let { milestone ->
+        SwayDeleteConfirmDialog(
+            itemName = milestone.title,
+            title = "Delete milestone?",
+            onConfirm = {
+                pendingDeleteMilestone = null
+                onDeleteMilestone(milestone)
+            },
+            onDismiss = { pendingDeleteMilestone = null },
+        )
+    }
 
     if (showLogDialog) {
         val parsed = logAmountText.toDoubleOrNull()
@@ -396,7 +423,7 @@ fun GoalDetailsScreen(
                                             .border(2.dp, if (m.isDone) colors.primary else colors.onSurfaceMuted.copy(alpha = 0.5f), RoundedCornerShape(6.dp)),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (m.isDone) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        if (m.isDone) Icon(Icons.Rounded.Check, null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                                     }
                                 }
                                 Text(
@@ -419,8 +446,8 @@ fun GoalDetailsScreen(
                                         Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = colors.onSurfaceMuted, modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                IconButton(onClick = { onDeleteMilestone(m) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete milestone", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { pendingDeleteMilestone = m }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete milestone", tint = colors.danger, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -465,8 +492,8 @@ fun GoalDetailsScreen(
                                             }.joinToString(" \u2022 ")
                                             Text(meta, style = SwayTextStyles.bodySm, color = colors.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
-                                        IconButton(onClick = { onDeleteLog(log) }) {
-                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete log", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                        IconButton(onClick = { pendingDeleteLog = log }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete log", tint = colors.danger, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                     if (idx < summary.allLogs.lastIndex) {

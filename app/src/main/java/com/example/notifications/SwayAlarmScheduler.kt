@@ -24,24 +24,35 @@ import java.util.Calendar
 
 object SwayReminderMath {
 
+    /** Raw epoch ms for a date + timeOfDay - offsetMinutes, without past-filtering. */
+    fun rawTriggerMillis(dateMillis: Long, timeMinutes: Int, offsetMinutes: Int): Long {
+        val dayStart = DateUtils.startOfDayMillis(dateMillis)
+        val dueEpoch = DateUtils.epochAtTime(dayStart, (timeMinutes / 60).coerceIn(0, 23), (timeMinutes % 60).coerceIn(0, 59))
+        return dueEpoch - offsetMinutes * 60_000L
+    }
+
+    /** True if the given reminder offset on date+time is strictly in the past (not schedulable). */
+    fun isPast(
+        dateMillis: Long,
+        timeMinutes: Int,
+        offsetMinutes: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Boolean = rawTriggerMillis(dateMillis, timeMinutes, offsetMinutes) <= nowMillis + 1_000L
+
     /** Computes the next epoch ms trigger for a task reminder, or null if off/invalid/in the past. */
     fun computeTaskTriggerMillis(task: TaskEntity, nowMillis: Long = System.currentTimeMillis()): Long? {
         if (task.isDone) return null
         val offsetMin = task.reminderOffsetMinutes ?: return null
         val dueDate = task.dueDateMillis ?: return null
-        val dayStart = DateUtils.startOfDayMillis(dueDate)
-        val timeMin = task.dueTimeMinutes ?: (9 * 60) // Default 9:00 AM if date set without time
-        val dueEpoch = DateUtils.epochAtTime(dayStart, timeMin / 60, timeMin % 60)
-        val trigger = dueEpoch - offsetMin * 60_000L
+        val timeMin = task.dueTimeMinutes ?: (9 * 60) // Default 9:00 AM if legacy task had date without time
+        val trigger = rawTriggerMillis(dueDate, timeMin, offsetMin)
         return trigger.takeIf { it > nowMillis + 1_000L }
     }
 
     /** Computes the next epoch ms trigger for an event reminder, or null if off/in the past. */
     fun computeEventTriggerMillis(event: EventEntity, nowMillis: Long = System.currentTimeMillis()): Long? {
         val offsetMin = event.reminderOffsetMinutes ?: return null
-        val dayStart = DateUtils.startOfDayMillis(event.dateMillis)
-        val startEpoch = DateUtils.epochAtTime(dayStart, event.startMinutes / 60, event.startMinutes % 60)
-        val trigger = startEpoch - offsetMin * 60_000L
+        val trigger = rawTriggerMillis(event.dateMillis, event.startMinutes, offsetMin)
         return trigger.takeIf { it > nowMillis + 1_000L }
     }
 
@@ -49,17 +60,33 @@ object SwayReminderMath {
     fun computeNextGoalTriggerMillis(goal: GoalEntity, nowMillis: Long = System.currentTimeMillis()): Long? {
         if (!goal.isReminderEnabled) return null
         val timeMin = goal.reminderTimeMinutes ?: return null
-        val hour = (timeMin / 60).coerceIn(0, 23)
-        val minute = (timeMin % 60).coerceIn(0, 59)
-        val startBound = if (goal.startDateMillis > 0L) DateUtils.startOfDayMillis(goal.startDateMillis) else 0L
-        val endBound = goal.endDateMillis?.let { DateUtils.startOfDayMillis(it) }
+        return computeNextGoalTimeTriggerMillis(
+            timeMinutes = timeMin,
+            activeDaysMask = goal.activeDaysMask,
+            startDateMillis = goal.startDateMillis,
+            endDateMillis = goal.endDateMillis,
+            nowMillis = nowMillis,
+        )
+    }
+
+    fun computeNextGoalTimeTriggerMillis(
+        timeMinutes: Int,
+        activeDaysMask: Int,
+        startDateMillis: Long,
+        endDateMillis: Long?,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Long? {
+        val hour = (timeMinutes / 60).coerceIn(0, 23)
+        val minute = (timeMinutes % 60).coerceIn(0, 59)
+        val startBound = if (startDateMillis > 0L) DateUtils.startOfDayMillis(startDateMillis) else 0L
+        val endBound = endDateMillis?.let { DateUtils.startOfDayMillis(it) }
         val today = DateUtils.startOfDayMillis(nowMillis)
 
         for (offset in 0..14) {
             val day = DateUtils.addDays(today, offset)
             if (startBound > 0L && day < startBound) continue
             if (endBound != null && day > endBound) return null
-            if (!SwayDefaults.isDayActive(goal.activeDaysMask, day)) continue
+            if (!SwayDefaults.isDayActive(activeDaysMask, day)) continue
             val candidate = DateUtils.epochAtTime(day, hour, minute)
             if (candidate > nowMillis + 1_000L) {
                 return candidate

@@ -122,9 +122,9 @@ import com.example.ui.components.SwayUserAvatar
 import com.example.ui.components.swayAnimatedBorder
 import com.example.ui.components.swayPressScale
 import com.example.ui.components.swayTapBubble
+import com.example.ui.theme.CharcoalDisabledAlpha
 import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayMotion
-import com.example.ui.theme.SwayPrimary
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import java.text.SimpleDateFormat
@@ -172,8 +172,8 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
     val dismissOnScroll = rememberDismissKeyboardOnLargeScroll(imeVisible = imeVisible)
 
-    val dangerColor = if (colors.isDark) Color(0xFFF87171) else Color(0xFFDC2626)
-    val dangerBg = Color(0xFFEF4444).copy(alpha = if (colors.isDark) 0.16f else 0.12f)
+    val dangerColor = colors.danger
+    val dangerBg = colors.dangerContainer
 
     var draftName by rememberSaveable { mutableStateOf(settings.userName) }
     var draftDesc by rememberSaveable { mutableStateOf(settings.userDescription) }
@@ -346,7 +346,7 @@ fun SettingsScreen(
                             SwayUserAvatar(
                                 size = 96.dp,
                                 photoPath = previewAvatarPath,
-                                initials = settings.initials,
+                                initials = if (settings.userName.isBlank()) "" else settings.initials,
                                 borderWidth = 1.dp,
                                 borderColor = colors.borderSubtle,
                                 modifier = Modifier.clickable(
@@ -540,7 +540,7 @@ fun SettingsScreen(
                     val saveInteraction = remember { MutableInteractionSource() }
                     val savePressed by saveInteraction.collectIsPressedAsState()
                     val animatedSaveAlpha by animateFloatAsState(
-                        targetValue = if (canSave || isBusy) 1f else 0.4f,
+                        targetValue = if (canSave || isBusy) 1f else CharcoalDisabledAlpha,
                         animationSpec = SwayMotion.stateSpec(SwayTheme.reduceMotion),
                         label = "save_profile_alpha",
                     )
@@ -552,7 +552,7 @@ fun SettingsScreen(
                             .swayPressScale(savePressed && canSave)
                             .graphicsLayer { alpha = animatedSaveAlpha }
                             .clip(CircleShape)
-                            .background(SwayPrimary)
+                            .background(colors.primary)
                             .swayTapBubble(enabled = canSave)
                             .clickable(
                                 enabled = canSave,
@@ -583,7 +583,7 @@ fun SettingsScreen(
                         Text(
                             text = if (isBusy) "Saving…" else stringResource(R.string.settings_save_profile),
                             style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White,
+                            color = colors.onPrimary,
                             maxLines = 1,
                         )
                     }
@@ -687,7 +687,13 @@ fun SettingsScreen(
                                 onHapticsChange(enabled)
                                 if (enabled) haptics.soft()
                             },
-                            colors = SwitchDefaults.colors(checkedTrackColor = colors.primary),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.onPrimary,
+                                checkedTrackColor = colors.primary,
+                                uncheckedThumbColor = colors.onSurfaceMuted,
+                                uncheckedTrackColor = if (colors.isDark) colors.surfaceRaised else colors.borderSubtle.copy(alpha = 0.6f),
+                                uncheckedBorderColor = colors.borderSubtle,
+                            ),
                         )
                     }
                 }
@@ -732,7 +738,10 @@ fun SettingsScreen(
                         titleColor = dangerColor,
                         subtitleColor = dangerColor.copy(alpha = 0.85f),
                         enabled = !isBusy,
-                        onClick = { showDeleteConfirm = true },
+                        onClick = {
+                            haptics.soft()
+                            showDeleteConfirm = true
+                        },
                         testTag = "settings_row_delete_all",
                     )
                 }
@@ -908,7 +917,6 @@ fun SettingsScreen(
                         TextButton(
                             enabled = !isBusy,
                             onClick = {
-                                haptics.hard()
                                 showDeleteConfirm = false
                                 onDeleteAllData()
                             },
@@ -1113,6 +1121,7 @@ private fun ThemeSegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val reduceMotion = SwayTheme.reduceMotion
     val density = LocalDensity.current
     val options = remember {
@@ -1129,7 +1138,7 @@ private fun ThemeSegmentedControl(
         label = "settings_theme_pill",
     )
     val trackBg = if (colors.isDark) colors.surfaceRaised else colors.borderSubtle.copy(alpha = 0.7f)
-    val pillBg = if (colors.isDark) colors.surfaceCard else colors.surface
+    val pillBg = if (colors.isDark) colors.surfacePressed else colors.surface
 
     BoxWithConstraints(
         modifier = modifier
@@ -1176,7 +1185,10 @@ private fun ThemeSegmentedControl(
                         .testTag("settings_theme_${mode.key}")
                         .semantics { this.selected = active }
                         .clip(RoundedCornerShape(11.dp))
-                        .clickable(role = Role.RadioButton) { onSelect(mode) },
+                        .clickable(role = Role.RadioButton) {
+                            haptics.soft()
+                            onSelect(mode)
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1204,13 +1216,13 @@ private fun PhotoOptionsSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = SwayTheme.colors
-    val dangerColor = if (colors.isDark) Color(0xFFF87171) else Color(0xFFDC2626)
+    val dangerColor = colors.danger
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceRaised,
-        scrimColor = Color.Black.copy(alpha = 0.4f),
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -1294,7 +1306,7 @@ private fun <T> SettingsChoiceSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceRaised,
-        scrimColor = Color.Black.copy(alpha = 0.4f),
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -1309,8 +1321,8 @@ private fun <T> SettingsChoiceSheet(
             Spacer(modifier = Modifier.height(2.dp))
             options.forEach { (value, label) ->
                 val active = value == selected
-                val activeBg = if (colors.isDark) colors.brandPurple.copy(alpha = 0.22f) else colors.cardLavender
-                val activeBorder = if (colors.isDark) colors.brandPurple else colors.primary
+                val activeBg = colors.surfacePressed
+                val activeBorder = colors.primary
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1346,7 +1358,7 @@ private fun <T> SettingsChoiceSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = "Selected",
-                                tint = if (colors.isDark) Color(0xFF19024C) else Color.White,
+                                tint = colors.onPrimary,
                                 modifier = Modifier.size(14.dp),
                             )
                         }

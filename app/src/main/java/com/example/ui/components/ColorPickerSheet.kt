@@ -145,7 +145,7 @@ fun ColorTintPicker(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Selected $key",
-                            tint = Color.White,
+                            tint = if (colors.isDark) contrastInkFor(accent) else Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -231,6 +231,7 @@ private fun CustomColorPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.surfaceRaised,
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(

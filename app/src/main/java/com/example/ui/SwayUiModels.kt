@@ -39,7 +39,8 @@ sealed interface NotesSubRoute {
 }
 
 sealed interface SnackbarMessage {
-    data class Text(val value: String) : SnackbarMessage
+    data class Info(val value: String) : SnackbarMessage
+    data class Error(val value: String) : SnackbarMessage
     data class UndoDelete(val label: String, val onUndo: () -> Unit) : SnackbarMessage
 }
 

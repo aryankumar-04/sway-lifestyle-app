@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,6 +72,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.ChartBarItem
+import com.example.ui.theme.CharcoalDisabledAlpha
 import com.example.ui.theme.GradPink
 import com.example.ui.theme.GradPurple
 import com.example.ui.theme.GradYellow
@@ -143,7 +145,7 @@ fun SwayCircleIconButton(
 @Immutable
 data class SwayAvatarData(
     val photoPath: String? = null,
-    val initials: String = "S",
+    val initials: String = "",
 )
 
 val LocalSwayAvatar = staticCompositionLocalOf { SwayAvatarData() }
@@ -200,16 +202,25 @@ fun SwayUserAvatar(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = initials.ifBlank { "S" },
-            style = SwayTextStyles.titleMd.copy(
-                fontSize = initialsFontSize,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp,
-            ),
-            color = if (colors.isDark) colors.brandPurple else colors.primary,
-            maxLines = 1,
-        )
+        if (initials.isNotBlank()) {
+            Text(
+                text = initials,
+                style = SwayTextStyles.titleMd.copy(
+                    fontSize = initialsFontSize,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                ),
+                color = if (colors.isDark) colors.brandPurple else colors.primary,
+                maxLines = 1,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = if (colors.isDark) colors.brandPurple else colors.primary,
+                modifier = Modifier.size((size.value * 0.5f).dp),
+            )
+        }
         if (imageRequest != null && !imageFailed) {
             AsyncImage(
                 model = imageRequest,
@@ -776,7 +787,7 @@ fun SwayFab(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = colors.onPrimary,
             modifier = Modifier
                 .size(26.dp)
                 .graphicsLayer { rotationZ = rotationState.value },
@@ -1022,13 +1033,13 @@ fun SwayEmptyCard(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.onPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = actionLabel,
                         style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
+                        color = colors.onPrimary,
                     )
                 }
             }
@@ -1054,7 +1065,7 @@ fun SwayPrimaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val effectiveEnabled = enabled && !isSaving
     val animatedAlpha = animateFloatAsState(
-        targetValue = if (effectiveEnabled || isSaving) 1f else 0.4f,
+        targetValue = if (effectiveEnabled || isSaving) 1f else CharcoalDisabledAlpha,
         animationSpec = SwayMotion.stateSpec(reduceMotion),
         label = "primary_btn_alpha",
     )
@@ -1086,7 +1097,7 @@ fun SwayPrimaryButton(
         Text(
             text = if (isSaving) savingText else text,
             style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            color = colors.onPrimary,
             maxLines = 1,
         )
     }

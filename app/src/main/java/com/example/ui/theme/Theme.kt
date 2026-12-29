@@ -5,6 +5,8 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -28,14 +30,25 @@ data class SwayColors(
     val onSurfaceMuted: Color,
     val surfaceCard: Color,
     val surfaceRaised: Color,
+    val surfacePressed: Color,
     val cardLavender: Color,
     val cardBlue: Color,
     val cardPink: Color,
     val cardYellow: Color,
+    val cardOrange: Color,
     val navBg: Color,
     val navCircle: Color,
+    val navBorder: Color,
     val borderSubtle: Color,
     val seeAll: Color,
+    val dialogScrim: Color,
+    val danger: Color,
+    val dangerContainer: Color,
+    val toastSurface: Color,
+    val toastBorder: Color,
+    val toastText: Color,
+    val toastAccent: Color,
+    val cropViewport: Color,
     val primary: Color = SwayPrimary,
     val onPrimary: Color = SwayOnPrimary,
     val brandPurple: Color = BrandPurple,
@@ -45,12 +58,15 @@ data class SwayColors(
     val accentPink: Color = AccentPink,
     val accentOrange: Color = AccentOrange,
 ) {
+    /** Plain #1E1E1E on dark mode for large dashboard cards; preserves light-theme tinted cards. */
+    val largeCardSurface: Color get() = if (isDark) surfaceCard else cardLavender
+
     fun cardForTint(tint: SwayTint): Color = when (tint) {
         SwayTint.LAVENDER -> cardLavender
         SwayTint.BLUE -> cardBlue
         SwayTint.PINK -> cardPink
         SwayTint.YELLOW -> cardYellow
-        SwayTint.ORANGE -> cardYellow
+        SwayTint.ORANGE -> cardOrange
         SwayTint.NEUTRAL -> surfaceCard
     }
 
@@ -75,7 +91,7 @@ data class SwayColors(
 
     fun onAccentForKey(colorKey: String?): Color {
         parseCustomColor(colorKey)?.let { return contrastInkFor(it) }
-        return Color.White
+        return if (isDark) contrastInkFor(accentForTint(SwayTint.fromKey(colorKey))) else Color.White
     }
 
     val brandGradient: Brush = Brush.linearGradient(listOf(GradPurple, GradPink, GradYellow))
@@ -92,31 +108,55 @@ val LightSwayColors = SwayColors(
     onSurfaceMuted = LightOnSurfaceMuted,
     surfaceCard = LightSurfaceCard,
     surfaceRaised = LightSurfaceRaised,
+    surfacePressed = LightCardLavender,
     cardLavender = LightCardLavender,
     cardBlue = LightCardBlue,
     cardPink = LightCardPink,
     cardYellow = LightCardYellow,
+    cardOrange = LightCardYellow,
     navBg = LightNavBg,
     navCircle = LightNavCircle,
+    navBorder = Color.Transparent,
     borderSubtle = LightBorderSubtle,
     seeAll = LightSeeAll,
+    dialogScrim = LightScrim,
+    danger = DangerRedLight,
+    dangerContainer = DangerRedBase.copy(alpha = 0.12f),
+    toastSurface = ToastSurfaceLight,
+    toastBorder = ToastTealLight.copy(alpha = 0.45f),
+    toastText = ToastTextLight,
+    toastAccent = ToastTealLight,
+    cropViewport = LightCropViewport,
 )
 
 val DarkSwayColors = SwayColors(
     isDark = true,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    onSurfaceMuted = DarkOnSurfaceMuted,
-    surfaceCard = DarkSurfaceCard,
-    surfaceRaised = DarkSurfaceRaised,
+    surface = CharcoalBackground,
+    onSurface = CharcoalTextPrimary,
+    onSurfaceMuted = CharcoalTextSecondary,
+    surfaceCard = CharcoalCard,
+    surfaceRaised = CharcoalRaised,
+    surfacePressed = CharcoalPressed,
     cardLavender = DarkCardLavender,
     cardBlue = DarkCardBlue,
     cardPink = DarkCardPink,
     cardYellow = DarkCardYellow,
+    cardOrange = DarkCardOrange,
     navBg = DarkNavBg,
     navCircle = DarkNavCircle,
-    borderSubtle = DarkBorderSubtle,
-    seeAll = DarkSeeAll,
+    navBorder = DarkNavBorder,
+    borderSubtle = CharcoalBorder,
+    seeAll = BrandPurple,
+    dialogScrim = CharcoalScrim,
+    danger = DangerRedDark,
+    dangerContainer = DangerRedBase.copy(alpha = 0.16f),
+    toastSurface = CharcoalRaised,
+    toastBorder = CharcoalBorder,
+    toastText = CharcoalTextPrimary,
+    toastAccent = ToastMintDark,
+    cropViewport = CharcoalCropViewport,
+    primary = BrandPurple,
+    onPrimary = CharcoalBackground,
 )
 
 private val SwayLightColorScheme = lightColorScheme(
@@ -146,29 +186,47 @@ private val SwayLightColorScheme = lightColorScheme(
 )
 
 private val SwayDarkColorScheme = darkColorScheme(
-    primary = SwayPrimary,
-    onPrimary = SwayOnPrimary,
+    primary = BrandPurple,
+    onPrimary = CharcoalBackground,
     primaryContainer = DarkCardLavender,
-    onPrimaryContainer = DarkOnSurface,
+    onPrimaryContainer = CharcoalTextPrimary,
     secondary = BrandPurple,
-    onSecondary = DarkSurface,
-    secondaryContainer = DarkCardBlue,
-    onSecondaryContainer = DarkOnSurface,
+    onSecondary = CharcoalBackground,
+    secondaryContainer = CharcoalPressed,
+    onSecondaryContainer = CharcoalTextPrimary,
     tertiary = AccentPink,
-    onTertiary = SwayOnPrimary,
-    background = DarkSurface,
-    onBackground = DarkOnSurface,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceCard,
-    onSurfaceVariant = DarkOnSurfaceMuted,
-    surfaceContainerLowest = DarkSurface,
-    surfaceContainerLow = DarkSurfaceCard,
-    surfaceContainer = DarkSurfaceCard,
-    surfaceContainerHigh = DarkSurfaceRaised,
-    surfaceContainerHighest = DarkCardLavender,
-    outline = DarkBorderSubtle,
-    outlineVariant = DarkBorderSubtle,
+    onTertiary = CharcoalBackground,
+    tertiaryContainer = DarkCardPink,
+    onTertiaryContainer = CharcoalTextPrimary,
+    background = CharcoalBackground,
+    onBackground = CharcoalTextPrimary,
+    surface = CharcoalBackground,
+    onSurface = CharcoalTextPrimary,
+    surfaceVariant = CharcoalCard,
+    onSurfaceVariant = CharcoalTextSecondary,
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = CharcoalBackground,
+    surfaceContainerLow = CharcoalCard,
+    surfaceContainer = CharcoalCard,
+    surfaceContainerHigh = CharcoalRaised,
+    surfaceContainerHighest = CharcoalPressed,
+    surfaceBright = CharcoalPressed,
+    surfaceDim = CharcoalBackground,
+    outline = CharcoalBorder,
+    outlineVariant = CharcoalBorder,
+    error = DangerRedDark,
+    onError = CharcoalBackground,
+    scrim = CharcoalScrim,
+)
+
+private val LightTextSelectionColors = TextSelectionColors(
+    handleColor = SwayPrimary,
+    backgroundColor = SwayPrimary.copy(alpha = 0.25f),
+)
+
+private val DarkTextSelectionColors = TextSelectionColors(
+    handleColor = BrandPurple,
+    backgroundColor = BrandPurple.copy(alpha = 0.35f),
 )
 
 val SwayShapes = Shapes(
@@ -232,11 +290,13 @@ fun SwayTheme(
     val lowRam = remember(context) { isLowRamDevice(context) }
     val swayColors = if (darkTheme) DarkSwayColors else LightSwayColors
     val m3Scheme = if (darkTheme) SwayDarkColorScheme else SwayLightColorScheme
+    val selectionColors = if (darkTheme) DarkTextSelectionColors else LightTextSelectionColors
 
     CompositionLocalProvider(
         LocalSwayColors provides swayColors,
         LocalReduceMotion provides reduceMotion,
         LocalIsLowRam provides lowRam,
+        LocalTextSelectionColors provides selectionColors,
     ) {
         MaterialTheme(
             colorScheme = m3Scheme,

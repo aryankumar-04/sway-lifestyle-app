@@ -21,36 +21,175 @@ class SwayRepository(
     val settingsFlow: Flow<UserSettings> = preferences.settingsFlow
     val focusTimerFlow: Flow<PersistedFocusTimerState> = preferences.focusTimerFlow
 
-    suspend fun ensureSampleDataSeeded() = withContext(Dispatchers.IO) {
+    /**
+     * One-time safe cleanup for existing installs that previously received starter sample rows.
+     * Matches strictly by `isSample == true` AND original seed values so user-created or
+     * edited items are never deleted. Never seeds any sample data.
+     */
+    suspend fun cleanupLegacySampleDataOnce() = withContext(Dispatchers.IO) {
         val current = preferences.currentSettings()
-        if (!current.disableSampleReseed && !current.hasSeededSampleData && dao.totalRecordCount() == 0) {
-            val now = System.currentTimeMillis()
-            dao.insertNotes(SampleData.notes(now))
-            dao.insertTasks(SampleData.tasks(now))
-            dao.insertEvents(SampleData.events(now))
-            val sampleGoals = SampleData.goals()
-            sampleGoals.forEach { g ->
-                val gid = dao.insertGoal(g.copy(startDateMillis = DateUtils.startOfDayMillis(now)))
-                if (g.currentCount > 0) {
-                    dao.insertGoalLog(
-                        GoalLogEntity(
-                            goalId = gid,
-                            dateMillis = DateUtils.startOfDayMillis(now),
-                            amount = g.currentCount.toDouble(),
-                            note = "Starter progress",
-                            createdAt = now,
-                        ),
-                    )
-                }
+        if (current.sampleCleanupDone) return@withContext
+
+        dao.getAllNotes().forEach { n ->
+            if (isUntouchedSampleNote(n)) {
+                dao.deleteNote(n)
             }
-            dao.insertFocusSessions(SampleData.focusSessions(now))
-            preferences.markSampleSeeded(true)
         }
+        dao.getAllTasks().forEach { t ->
+            if (isUntouchedSampleTask(t)) {
+                dao.deleteTask(t)
+            }
+        }
+        dao.getAllEvents().forEach { e ->
+            if (isUntouchedSampleEvent(e)) {
+                dao.deleteEvent(e)
+            }
+        }
+        val logsByGoal = dao.getAllGoalLogs().groupBy { it.goalId }
+        val msByGoal = dao.getAllGoalMilestones().groupBy { it.goalId }
+        dao.getAllGoals().forEach { g ->
+            val logs = logsByGoal[g.id].orEmpty()
+            val milestones = msByGoal[g.id].orEmpty()
+            val onlyStarterLogs = logs.all { it.note == "Starter progress" || it.note == "Migrated progress" }
+            if (isUntouchedSampleGoal(g) && onlyStarterLogs && milestones.isEmpty()) {
+                dao.deleteGoal(g)
+            }
+        }
+        val sampleFocusDurations = setOf(120, 75, 110, 140, 80, 130, 95)
+        dao.getAllFocusSessions().forEach { f ->
+            if (f.isSample && f.linkedGoalId == null && f.note.isEmpty() && f.durationMinutes in sampleFocusDurations) {
+                dao.deleteFocusSession(f)
+            }
+        }
+
+        preferences.markSampleCleanupDone()
     }
 
     suspend fun completeOnboarding(name: String) = withContext(Dispatchers.IO) {
-        ensureSampleDataSeeded()
         preferences.completeOnboarding(name)
+        preferences.markSampleCleanupDone()
+    }
+
+    private data class NoteSig(
+        val title: String,
+        val body: String,
+        val notebook: String,
+        val tag: String,
+        val colorKey: String,
+        val isPinned: Boolean,
+        val isShortcut: Boolean,
+    )
+
+    private data class TaskSig(
+        val title: String,
+        val dueTimeMinutes: Int,
+        val status: String,
+        val tag: String,
+        val colorKey: String,
+    )
+
+    private data class EventSig(
+        val title: String,
+        val startMinutes: Int,
+        val endMinutes: Int,
+        val isBreak: Boolean,
+        val isFocusBlock: Boolean,
+        val colorKey: String,
+        val notes: String,
+    )
+
+    private data class GoalSig(
+        val title: String,
+        val iconKey: String,
+        val colorKey: String,
+        val targetCount: Int,
+    )
+
+    private fun isUntouchedSampleNote(n: NoteEntity): Boolean =
+        n.isSample && n.priority.isEmpty() && NoteSig(
+            title = n.title,
+            body = n.body,
+            notebook = n.notebook,
+            tag = n.tag,
+            colorKey = n.colorKey,
+            isPinned = n.isPinned,
+            isShortcut = n.isShortcut,
+        ) in LEGACY_SAMPLE_NOTES
+
+    private fun isUntouchedSampleTask(t: TaskEntity): Boolean =
+        t.isSample && t.description.isEmpty() && t.reminderOffsetMinutes == null &&
+            t.dueTimeMinutes != null && TaskSig(
+            title = t.title,
+            dueTimeMinutes = t.dueTimeMinutes,
+            status = t.status,
+            tag = t.tag,
+            colorKey = t.colorKey,
+        ) in LEGACY_SAMPLE_TASKS
+
+    private fun isUntouchedSampleEvent(e: EventEntity): Boolean =
+        e.isSample && e.reminderOffsetMinutes == null && EventSig(
+            title = e.title,
+            startMinutes = e.startMinutes,
+            endMinutes = e.endMinutes,
+            isBreak = e.isBreak,
+            isFocusBlock = e.isFocusBlock,
+            colorKey = e.colorKey,
+            notes = e.notes,
+        ) in LEGACY_SAMPLE_EVENTS
+
+    private fun isUntouchedSampleGoal(g: GoalEntity): Boolean =
+        g.isSample && g.description.isEmpty() && g.type == GoalType.STUDY.key &&
+            g.period == GoalPeriod.ONE_TIME.key && !g.isReminderEnabled &&
+            GoalSig(
+                title = g.title,
+                iconKey = g.iconKey,
+                colorKey = g.colorKey,
+                targetCount = g.targetCount,
+            ) in LEGACY_SAMPLE_GOALS
+
+    companion object {
+        private val LEGACY_SAMPLE_NOTES = setOf(
+            NoteSig("Sketch One UIScreen", "Four app project unfinished — review typography scale, spacing rhythm, and dark surfaces.", "Work", "High Priority", "lavender", false, true),
+            NoteSig("Review yesterday's designs", "There are many questions about contrast ratios, card elevation, and bottom pill timing.", "Work", "Productive", "blue", false, false),
+            NoteSig("Read 10 mins a design article", "Learn one new layout idea and capture actionable takeaways for the portfolio case study.", "College", "Study", "yellow", false, false),
+            NoteSig("Update color palette", "Test the new lavender, rose pink, and sunlit yellow gradient across light and dark themes.", "Ideas", "Design", "pink", false, true),
+            NoteSig("Project Ideas", "Interactive habit rings, offline journaling streaks, and calm weekly planning checklists.", "Ideas", "Ideas", "lavender", true, true),
+            NoteSig("Exam Notes", "Material 3 spacing tokens, dynamic window insets, and 48dp touch target minimums.", "College", "Study", "blue", true, false),
+            NoteSig("Meeting summary", "Aligned on launch milestones, offline-first Room persistence, and release optimization.", "Personal", "Work", "lavender", false, false),
+            NoteSig("Reading list", "Refactoring UI, The Design of Everyday Things, Grid Systems in Graphic Design.", "Personal", "Study", "yellow", false, false),
+        )
+
+        private val LEGACY_SAMPLE_TASKS = setOf(
+            TaskSig("Design System Audit", 10 * 60 + 30, TaskStatus.TODO.key, "High Priority", "lavender"),
+            TaskSig("Client Feedback Review", 14 * 60, TaskStatus.IN_PROGRESS.key, "Work", "blue"),
+            TaskSig("Prepare Study Notes", 18 * 60, TaskStatus.TODO.key, "Medium", "yellow"),
+            TaskSig("Wireframe Login Page", 11 * 60, TaskStatus.TODO.key, "Design", "lavender"),
+            TaskSig("Submit Assignment", 17 * 60, TaskStatus.TODO.key, "High Priority", "pink"),
+            TaskSig("Team Sync Call", 9 * 60 + 30, TaskStatus.TODO.key, "Meeting", "blue"),
+            TaskSig("Update Navigation Icons", 7 * 60 + 15, TaskStatus.DONE.key, "Design", "lavender"),
+            TaskSig("Reply to Emails", 9 * 60, TaskStatus.DONE.key, "Work", "blue"),
+            TaskSig("Morning Exercise", 7 * 60, TaskStatus.DONE.key, "Health", "pink"),
+            TaskSig("Review Color Palette", 15 * 60, TaskStatus.DONE.key, "Design", "yellow"),
+            TaskSig("Backup Project Files", 19 * 60, TaskStatus.DONE.key, "Work", "lavender"),
+        )
+
+        private val LEGACY_SAMPLE_EVENTS = setOf(
+            EventSig("60min Push-up & Stretching", 8 * 60 + 30, 9 * 60 + 30, false, false, "pink", "Mobility flow and light morning conditioning."),
+            EventSig("Schedule Client Meeting", 11 * 60 + 30, 13 * 60, false, true, "blue", "Walk through updated design tokens and milestones."),
+            EventSig("Break 1hr", 13 * 60, 14 * 60, true, false, "lavender", "Lunch and screen-free reset."),
+            EventSig("Share Concepts with Dev", 14 * 60 + 30, 16 * 60 + 30, false, true, "lavender", "Hand off Compose specs and animation timings."),
+            EventSig("Study Session", 17 * 60, 18 * 60 + 30, false, true, "yellow", "Read architecture notes and practice sketches."),
+            EventSig("Evening Walk", 19 * 60, 19 * 60 + 45, false, false, "blue", "Unwind outdoors without phone."),
+            EventSig("Plan Tomorrow", 21 * 60, 21 * 60 + 15, false, false, "pink", "Pick top 3 priorities for tomorrow."),
+            EventSig("Design Review", 10 * 60, 11 * 60, false, false, "lavender", "Quarterly UI review."),
+            EventSig("Project Deadline", 17 * 60, 18 * 60, false, false, "pink", "Submit final deliverables."),
+        )
+
+        private val LEGACY_SAMPLE_GOALS = setOf(
+            GoalSig("Finish UI Course", "school", "lavender", 10),
+            GoalSig("Read 10 Design Articles", "menu_book", "blue", 10),
+            GoalSig("Build Portfolio App", "smartphone", "yellow", 4),
+        )
     }
 
     suspend fun saveProfile(name: String, description: String) = withContext(Dispatchers.IO) {

@@ -274,14 +274,14 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     ) { (ready, settings), data, activity, quote, today ->
         var stepsDone = 0
         if (settings.userName.isNotBlank()) stepsDone++
-        if (data.notes.any { !it.isSample }) stepsDone++
+        if (data.notes.isNotEmpty()) stepsDone++
         if (data.tasks.any { it.isDone }) stepsDone++
         if (data.goals.isNotEmpty()) stepsDone++
         if (data.events.isNotEmpty()) stepsDone++
         val progress = (stepsDone.toFloat() / 5f).coerceIn(0f, 1f)
         CreateUiState(
             isLoaded = ready && data.isLoaded,
-            userName = settings.userName.ifBlank { "Friend" },
+            userName = settings.userName.trim(),
             todayDateLabel = "Today ${DateUtils.formatFullDate(today)}",
             dailyQuote = quote,
             profileProgress = progress,
@@ -728,6 +728,11 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SearchUiState())
 
     init {
+        // One-time cleanup of untouched legacy sample rows on existing installs.
+        viewModelScope.launch {
+            runCatching { repository.cleanupLegacySampleDataOnce() }
+        }
+
         // Draw a new quote from the 50-quote deck on every app launch.
         viewModelScope.launch {
             var avatarPath: String? = null
@@ -784,8 +789,9 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     fun milestonesForGoal(id: Long): List<GoalMilestoneEntity> =
         rawDataFlow.value.goalMilestones.filter { it.goalId == id }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
 
-    fun showComingSoon() { _eventsChannel.tryEmit(SnackbarMessage.Text("Coming soon")) }
-    fun showMessage(msg: String) { _eventsChannel.tryEmit(SnackbarMessage.Text(msg)) }
+    fun showComingSoon() { _eventsChannel.tryEmit(SnackbarMessage.Info("Coming soon")) }
+    fun showMessage(msg: String) { _eventsChannel.tryEmit(SnackbarMessage.Error(msg)) }
+    fun showError(msg: String) { _eventsChannel.tryEmit(SnackbarMessage.Error(msg)) }
     fun updateSearchQuery(q: String) { _searchQuery.value = q.take(80) }
     fun updateSearchFilter(filter: SearchFilter) { _searchFilter.value = filter }
     fun selectCalendarDay(dayStartMillis: Long) { selectedCalendarDay.value = DateUtils.startOfDayMillis(dayStartMillis) }
@@ -814,7 +820,6 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                 SortTarget.GOALS -> repository.updateSortGoals(order)
                 SortTarget.CALENDAR -> repository.updateSortCalendar(order)
             }
-            showMessage("Sorted: ${order.label}")
         }
     }
 
@@ -870,9 +875,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     repository.saveProfileChanges(cleanedName, cleanedDesc, pendingTempAvatarPath, removeAvatar)
                 }.onSuccess {
                     onSuccess()
-                    showMessage("Profile saved")
                 }.onFailure { err ->
-                    showMessage(err.message?.takeIf { it.isNotBlank() } ?: "Could not save profile")
+                    showError(err.message?.takeIf { it.isNotBlank() } ?: "Could not save profile")
                 }
             } finally {
                 _isSettingsBusy.value = false
@@ -906,8 +910,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                             stream.flush()
                         }
                     }
-                }.onSuccess { showMessage("Backup exported") }
-                    .onFailure { showMessage("Could not export backup") }
+                }.onFailure { showError("Could not export backup") }
             } finally {
                 _isSettingsBusy.value = false
             }
@@ -969,11 +972,10 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                             repository.currentFocusTimerNow(),
                         )
                         onDone()
-                        showMessage("Backup restored")
                     }
                     .onFailure { err ->
                         _pendingBackup.value = null
-                        showMessage(err.message?.takeIf { it.isNotBlank() } ?: "Could not restore backup")
+                        showError(err.message?.takeIf { it.isNotBlank() } ?: "Could not restore backup")
                     }
             } finally {
                 _isSettingsBusy.value = false
@@ -1018,24 +1020,21 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     fun renameNotebook(option: CustomOptionEntity, newName: String) {
         viewModelScope.launch {
             runCatching { repository.renameCustomNotebook(option, newName) }
-                .onSuccess { showMessage("Notebook renamed") }
-                .onFailure { showMessage("Could not rename notebook") }
+                .onFailure { showError("Could not rename notebook") }
         }
     }
 
     fun deleteNotebook(option: CustomOptionEntity) {
         viewModelScope.launch {
             runCatching { repository.deleteCustomNotebook(option) }
-                .onSuccess { showMessage("Notebook deleted; notes moved to Personal") }
-                .onFailure { showMessage("Could not delete notebook") }
+                .onFailure { showError("Could not delete notebook") }
         }
     }
 
     fun deleteCustomTaskStatus(option: CustomOptionEntity) {
         viewModelScope.launch {
             runCatching { repository.deleteCustomTaskStatus(option) }
-                .onSuccess { showMessage("Status deleted; tasks moved to To Do") }
-                .onFailure { showMessage("Could not delete status") }
+                .onFailure { showError("Could not delete status") }
         }
     }
 
@@ -1043,8 +1042,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     fun saveNote(note: NoteEntity, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             runCatching { repository.saveNote(note) }
-                .onSuccess { onSaved(); showMessage("Note saved") }
-                .onFailure { showMessage("Could not save note") }
+                .onSuccess { onSaved() }
+                .onFailure { showError("Could not save note") }
         }
     }
 
@@ -1072,8 +1071,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     checkExactAlarmAndExplainOnce()
                 }
                 SwayAlarmScheduler.scheduleTaskReminder(appContext, saved)
-            }.onSuccess { onSaved(); showMessage("Task saved") }
-                .onFailure { showMessage("Could not save task") }
+            }.onSuccess { onSaved() }
+                .onFailure { showError("Could not save task") }
         }
     }
 
@@ -1116,8 +1115,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     checkExactAlarmAndExplainOnce()
                 }
                 SwayAlarmScheduler.scheduleEventReminder(appContext, saved)
-            }.onSuccess { onSaved(); showMessage("Event saved") }
-                .onFailure { showMessage("Could not save event") }
+            }.onSuccess { onSaved() }
+                .onFailure { showError("Could not save event") }
         }
     }
 
@@ -1151,8 +1150,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     checkExactAlarmAndExplainOnce()
                 }
                 SwayAlarmScheduler.scheduleGoalReminder(appContext, saved)
-            }.onSuccess { onSaved(); showMessage("Goal saved") }
-                .onFailure { showMessage("Could not save goal") }
+            }.onSuccess { onSaved() }
+                .onFailure { showError("Could not save goal") }
         }
     }
 
@@ -1186,22 +1185,15 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     val next = summary.milestones.firstOrNull { !it.isDone }
                     if (next != null) {
                         repository.toggleMilestone(next)
-                        showMessage("Completed \"${next.title}\"")
-                    } else {
-                        showMessage("All milestones complete")
                     }
                 }
                 GoalType.HABIT -> {
-                    if (g.isYesNo && summary.isComplete) {
-                        showMessage("Already logged for this period")
-                    } else {
+                    if (!(g.isYesNo && summary.isComplete)) {
                         repository.addGoalLog(g.id, 1.0, note = "Quick log")
-                        showMessage("Logged +1 ${if (g.isYesNo) "" else g.unit}".trim())
                     }
                 }
                 else -> {
                     repository.addGoalLog(g.id, 1.0, note = "Quick log")
-                    showMessage("Logged +1 ${g.unit}")
                 }
             }
         }
@@ -1210,8 +1202,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     fun addGoalLog(goalId: Long, amount: Double, note: String = "") {
         viewModelScope.launch {
             runCatching { repository.addGoalLog(goalId, amount, note = note) }
-                .onSuccess { showMessage("Progress logged") }
-                .onFailure { showMessage("Could not log progress") }
+                .onFailure { showError("Could not log progress") }
         }
     }
 
@@ -1274,7 +1265,6 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     SwayAlarmScheduler.cancelGoalReminder(appContext, g.id)
                 }
             }
-            showMessage("Reminder turned off")
         }
     }
 
@@ -1331,7 +1321,6 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             SwayAlarmScheduler.cancelFocusTimerAlarmAndNotification(appContext)
             if (saveElapsed && elapsedMin >= 1) {
                 repository.logFocusMinutes(elapsedMin, linkedGoalId = cur.linkedGoalId, note = "Focus timer")
-                showMessage("Saved ${DateUtils.formatDuration(elapsedMin)} focus session")
             }
         }
     }
@@ -1339,11 +1328,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     fun logFocusManual(minutes: Int, linkedGoalId: Long?, note: String, onDone: () -> Unit) {
         viewModelScope.launch {
             runCatching { repository.logFocusMinutes(minutes, linkedGoalId = linkedGoalId, note = note) }
-                .onSuccess {
-                    onDone()
-                    showMessage("Added ${DateUtils.formatDuration(minutes)} focus time")
-                }
-                .onFailure { showMessage("Could not log focus time") }
+                .onSuccess { onDone() }
+                .onFailure { showError("Could not log focus time") }
         }
     }
 

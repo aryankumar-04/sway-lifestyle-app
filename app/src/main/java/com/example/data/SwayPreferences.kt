@@ -120,6 +120,7 @@ data class UserSettings(
     val startScreen: StartScreen = StartScreen.CREATE,
     val hasSeededSampleData: Boolean = false,
     val disableSampleReseed: Boolean = false,
+    val sampleCleanupDone: Boolean = false,
     val sortNotes: SortOrder = SortOrder.NEWEST,
     val sortTasks: SortOrder = SortOrder.NEWEST,
     val sortGoals: SortOrder = SortOrder.NEWEST,
@@ -160,6 +161,7 @@ class SwayPreferences(private val context: Context) {
         val START_SCREEN = stringPreferencesKey("start_screen")
         val SAMPLE_SEEDED = booleanPreferencesKey("sample_seeded")
         val DISABLE_SAMPLE_RESEED = booleanPreferencesKey("disable_sample_reseed")
+        val SAMPLE_CLEANUP_DONE = booleanPreferencesKey("sample_cleanup_v1_done")
 
         // Per-tab sort choices
         val SORT_NOTES = stringPreferencesKey("sort_notes")
@@ -201,6 +203,7 @@ class SwayPreferences(private val context: Context) {
             startScreen = StartScreen.fromKey(prefs[Keys.START_SCREEN]),
             hasSeededSampleData = prefs[Keys.SAMPLE_SEEDED] ?: false,
             disableSampleReseed = prefs[Keys.DISABLE_SAMPLE_RESEED] ?: false,
+            sampleCleanupDone = prefs[Keys.SAMPLE_CLEANUP_DONE] ?: false,
             sortNotes = SortOrder.fromKey(prefs[Keys.SORT_NOTES]),
             sortTasks = SortOrder.fromKey(prefs[Keys.SORT_TASKS]),
             sortGoals = SortOrder.fromKey(prefs[Keys.SORT_GOALS]),
@@ -335,6 +338,14 @@ class SwayPreferences(private val context: Context) {
         context.swayDataStore.edit { prefs -> prefs[Keys.SAMPLE_SEEDED] = seeded }
     }
 
+    suspend fun markSampleCleanupDone() {
+        context.swayDataStore.edit { prefs ->
+            prefs[Keys.SAMPLE_CLEANUP_DONE] = true
+            prefs[Keys.SAMPLE_SEEDED] = false
+            prefs[Keys.DISABLE_SAMPLE_RESEED] = true
+        }
+    }
+
     suspend fun restoreFromBackup(settings: UserSettings, avatarPath: String?) {
         context.swayDataStore.edit { prefs ->
             prefs[Keys.USER_NAME] = settings.userName.trim().take(PROFILE_NAME_MAX_LENGTH)
@@ -372,6 +383,7 @@ class SwayPreferences(private val context: Context) {
             prefs[Keys.ONBOARDING_DONE] = false
             prefs[Keys.SAMPLE_SEEDED] = false
             prefs[Keys.DISABLE_SAMPLE_RESEED] = true
+            prefs[Keys.SAMPLE_CLEANUP_DONE] = true
         }
     }
 }

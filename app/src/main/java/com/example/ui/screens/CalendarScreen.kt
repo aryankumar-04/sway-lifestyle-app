@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Coffee
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -108,6 +110,7 @@ fun CalendarScreen(
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDay + tzOffset)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
+            colors = DatePickerDefaults.colors(containerColor = colors.surfaceRaised),
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -118,13 +121,33 @@ fun CalendarScreen(
                         }
                         showDatePicker = false
                     },
-                ) { Text("Select") }
+                ) { Text("Select", color = colors.primary, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel", color = colors.onSurfaceMuted) }
             },
         ) {
-            DatePicker(state = pickerState)
+            DatePicker(
+                state = pickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = colors.surfaceRaised,
+                    titleContentColor = colors.onSurface,
+                    headlineContentColor = colors.onSurface,
+                    weekdayContentColor = colors.onSurfaceMuted,
+                    subheadContentColor = colors.onSurfaceMuted,
+                    navigationContentColor = colors.onSurface,
+                    yearContentColor = colors.onSurface,
+                    currentYearContentColor = colors.primary,
+                    selectedYearContentColor = colors.onPrimary,
+                    selectedYearContainerColor = colors.primary,
+                    dayContentColor = colors.onSurface,
+                    selectedDayContentColor = colors.onPrimary,
+                    selectedDayContainerColor = colors.primary,
+                    todayContentColor = colors.primary,
+                    todayDateBorderColor = colors.primary,
+                    dividerColor = colors.borderSubtle,
+                ),
+            )
         }
     }
 
@@ -219,6 +242,7 @@ fun CalendarScreen(
                                 BreakTimelineCard(
                                     title = event.title,
                                     rangeLabel = item.rangeLabel,
+                                    hasReminder = event.reminderOffsetMinutes != null,
                                     onClick = { onEventClick(event) },
                                     modifier = Modifier.animateItem(
                                         placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
@@ -233,6 +257,7 @@ fun CalendarScreen(
                                     rangeLabel = item.rangeLabel,
                                     tintKey = event.colorKey,
                                     isTask = false,
+                                    hasReminder = event.reminderOffsetMinutes != null,
                                     onClick = { onEventClick(event) },
                                     modifier = Modifier.animateItem(
                                         placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
@@ -381,11 +406,24 @@ fun CalendarScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = upcoming.startTimeText,
-                                        style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
-                                        color = colors.onSurfaceMuted,
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        if (upcoming.event.reminderOffsetMinutes != null) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Alarm,
+                                                contentDescription = "Reminder set",
+                                                tint = colors.accentForKey(upcoming.event.colorKey),
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = upcoming.startTimeText,
+                                            style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.onSurfaceMuted,
+                                        )
+                                    }
                                 }
                                 if (idx < uiState.upcomingEvents.lastIndex) {
                                     HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
@@ -476,7 +514,7 @@ private fun DateStripPill(
                     .clip(CircleShape)
                     .then(
                         if (selected) Modifier.background(colors.brandGradient)
-                        else Modifier.background(if (colors.isDark) colors.navCircle else colors.cardLavender),
+                        else Modifier.background(if (colors.isDark) colors.surfaceRaised else colors.cardLavender),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -504,6 +542,7 @@ private fun EventTimelineRow(
     isTask: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hasReminder: Boolean = false,
 ) {
     val colors = SwayTheme.colors
     val cardBg = colors.cardForKey(tintKey)
@@ -563,6 +602,7 @@ private fun EventTimelineRow(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -580,7 +620,16 @@ private fun EventTimelineRow(
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (hasReminder) {
+                        Icon(
+                            imageVector = Icons.Rounded.Alarm,
+                            contentDescription = "Reminder set",
+                            tint = accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
                 if (notes.isNotBlank()) {
                     Text(
@@ -615,6 +664,7 @@ private fun BreakTimelineCard(
     rangeLabel: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hasReminder: Boolean = false,
 ) {
     val colors = SwayTheme.colors
 
@@ -628,9 +678,21 @@ private fun BreakTimelineCard(
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 16.dp),
     ) {
+        if (hasReminder) {
+            Icon(
+                imageVector = Icons.Rounded.Alarm,
+                contentDescription = "Reminder set",
+                tint = colors.brandPurple,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(15.dp),
+            )
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = if (hasReminder) 22.dp else 0.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Box(

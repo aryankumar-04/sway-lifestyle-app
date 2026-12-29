@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
@@ -20,10 +21,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.CharcoalDisabledAlpha
+import com.example.ui.theme.DangerRedBase
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTheme
 
-val SwayFieldErrorRed = Color(0xFFEF4444)
+val SwayFieldErrorRed = DangerRedBase
 
 /**
  * Shared animated outlined text-field colors:
@@ -38,10 +41,11 @@ fun swayAnimatedFieldColors(
 ): TextFieldColors {
     val colors = SwayTheme.colors
     val reduceMotion = SwayTheme.reduceMotion
-    val accentColor = if (colors.isDark) colors.brandPurple else colors.primary
+    val accentColor = colors.primary
+    val errorColor = colors.danger
     val targetBorder by animateColorAsState(
         targetValue = when {
-            isError -> SwayFieldErrorRed
+            isError -> errorColor
             isFocused -> accentColor
             else -> colors.borderSubtle
         },
@@ -50,7 +54,7 @@ fun swayAnimatedFieldColors(
     )
     val targetLabel by animateColorAsState(
         targetValue = when {
-            isError -> SwayFieldErrorRed
+            isError -> errorColor
             isFocused -> accentColor
             else -> colors.onSurfaceMuted
         },
@@ -58,16 +62,35 @@ fun swayAnimatedFieldColors(
         label = "field_label_color",
     )
     return OutlinedTextFieldDefaults.colors(
+        focusedTextColor = colors.onSurface,
+        unfocusedTextColor = colors.onSurface,
+        errorTextColor = colors.onSurface,
+        disabledTextColor = colors.onSurface.copy(alpha = CharcoalDisabledAlpha),
         focusedBorderColor = targetBorder,
         unfocusedBorderColor = targetBorder,
-        errorBorderColor = SwayFieldErrorRed,
+        errorBorderColor = errorColor,
+        disabledBorderColor = colors.borderSubtle.copy(alpha = CharcoalDisabledAlpha),
         focusedLabelColor = targetLabel,
         unfocusedLabelColor = targetLabel,
-        errorLabelColor = SwayFieldErrorRed,
+        errorLabelColor = errorColor,
+        disabledLabelColor = colors.onSurfaceMuted.copy(alpha = CharcoalDisabledAlpha),
+        focusedPlaceholderColor = colors.onSurfaceMuted,
+        unfocusedPlaceholderColor = colors.onSurfaceMuted,
+        errorPlaceholderColor = colors.onSurfaceMuted,
+        focusedLeadingIconColor = colors.onSurfaceMuted,
+        unfocusedLeadingIconColor = colors.onSurfaceMuted,
+        focusedTrailingIconColor = colors.onSurfaceMuted,
+        unfocusedTrailingIconColor = colors.onSurfaceMuted,
         focusedContainerColor = colors.surfaceCard,
         unfocusedContainerColor = colors.surfaceCard,
         errorContainerColor = colors.surfaceCard,
+        disabledContainerColor = colors.surfaceCard,
         cursorColor = accentColor,
+        errorCursorColor = errorColor,
+        selectionColors = TextSelectionColors(
+            handleColor = accentColor,
+            backgroundColor = accentColor.copy(alpha = 0.35f),
+        ),
     )
 }
 

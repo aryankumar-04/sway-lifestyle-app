@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -215,7 +216,12 @@ fun GoalsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(colors.cardLavender)
+                        .background(colors.largeCardSurface)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
                         .padding(18.dp),
                 ) {
                     Row(
@@ -324,7 +330,12 @@ fun GoalsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(colors.cardLavender)
+                        .background(colors.largeCardSurface)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
                         .padding(18.dp),
                 ) {
                     Row(
@@ -434,7 +445,12 @@ fun GoalsScreen(
                         .fillMaxWidth()
                         .swayPressScale(pressed)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(colors.cardLavender)
+                        .background(colors.largeCardSurface)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
                         .clickable(
                             interactionSource = interactionSource,
                             indication = androidx.compose.material3.ripple(bounded = true),
@@ -478,7 +494,12 @@ fun GoalsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(colors.cardLavender)
+                        .background(colors.largeCardSurface)
+                        .border(
+                            width = if (colors.isDark) 1.dp else 0.dp,
+                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                        )
                         .padding(20.dp),
                 ) {
                     Text(
@@ -564,7 +585,7 @@ fun GoalsScreen(
                             icon = Icons.Rounded.WorkspacePremium,
                             iconTint = colors.accentYellow,
                             iconBg = colors.cardYellow,
-                            cardBg = if (colors.isDark) colors.cardLavender else colors.surfaceCard,
+                            cardBg = colors.surfaceCard,
                             unlocked = ach.earlyBirdUnlocked,
                             modifier = Modifier.weight(1f),
                         )
@@ -574,7 +595,7 @@ fun GoalsScreen(
                             icon = Icons.Rounded.MilitaryTech,
                             iconTint = colors.brandPurple,
                             iconBg = colors.cardLavender,
-                            cardBg = if (colors.isDark) colors.cardBlue else colors.surfaceCard,
+                            cardBg = colors.surfaceCard,
                             unlocked = ach.taskMasterUnlocked,
                             modifier = Modifier.weight(1f),
                         )
@@ -584,7 +605,7 @@ fun GoalsScreen(
                             icon = Icons.Rounded.Timer,
                             iconTint = colors.accentBlue,
                             iconBg = colors.cardBlue,
-                            cardBg = if (colors.isDark) colors.cardBlue else colors.surfaceCard,
+                            cardBg = colors.surfaceCard,
                             unlocked = ach.deepFocusUnlocked,
                             modifier = Modifier.weight(1f),
                         )
@@ -745,7 +766,7 @@ fun GoalRowCard(
                 Icon(
                     imageVector = if (summary.isComplete) Icons.Rounded.Check else Icons.Rounded.Add,
                     contentDescription = "Quick log ${goal.title}",
-                    tint = if (summary.isComplete) Color.White else iconColor,
+                    tint = if (summary.isComplete) colors.onPrimary else iconColor,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -791,6 +812,11 @@ private fun AchievementBadgeCard(
             .alpha(if (unlocked) 1f else 0.62f)
             .clip(RoundedCornerShape(24.dp))
             .background(cardBg)
+            .border(
+                width = if (colors.isDark) 1.dp else 0.dp,
+                color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                shape = RoundedCornerShape(24.dp),
+            )
             .padding(horizontal = 10.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -799,7 +825,7 @@ private fun AchievementBadgeCard(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(iconBg),
+                .background(if (unlocked) iconBg else if (colors.isDark) colors.surfaceRaised else iconBg),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

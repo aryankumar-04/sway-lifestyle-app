@@ -1,0 +1,8 @@
+#!/bin/sh
+# Git pre-push hook for Sway.
+# Enable with: git config core.hooksPath .githooks
+
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+exec sh "$REPO_ROOT/scripts/check-secrets.sh"

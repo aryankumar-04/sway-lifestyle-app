@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +56,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -71,19 +75,24 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.ChartBarItem
+import com.example.ui.theme.CharcoalDisabledAlpha
 import com.example.ui.theme.GradPink
 import com.example.ui.theme.GradPurple
 import com.example.ui.theme.GradYellow
+import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import java.io.File
 
 /** Instant GPU press scale feedback using shared interruptible spring token. */
-fun Modifier.swayPressScale(pressed: Boolean): Modifier = composed {
+fun Modifier.swayPressScale(
+    pressed: Boolean,
+    pressedScale: Float = SwayMotion.PRESS_SCALE_DEFAULT,
+): Modifier = composed {
     val reduceMotion = SwayTheme.reduceMotion
     val scaleState = animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.96f else 1f,
+        targetValue = if (pressed && !reduceMotion) pressedScale else 1f,
         animationSpec = SwayMotion.pressScaleSpec(reduceMotion),
         label = "sway_press_scale",
     )
@@ -92,6 +101,44 @@ fun Modifier.swayPressScale(pressed: Boolean): Modifier = composed {
         scaleX = s
         scaleY = s
     }
+}
+
+/**
+ * Tracks a composable's center normalized to the root window as a [TransformOrigin] so overlays
+ * and editors can expand from and shrink back into the exact tapped element.
+ */
+@Composable
+fun rememberOriginTracker(onOriginReady: ((TransformOrigin) -> Unit)?): Pair<Modifier, () -> Unit> {
+    var coordsRef by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    var latestOrigin by remember { mutableStateOf(TransformOrigin.Center) }
+
+    fun computeOrigin(coords: androidx.compose.ui.layout.LayoutCoordinates?): TransformOrigin {
+        if (coords == null || !coords.isAttached) return latestOrigin
+        val root = coords.findRootCoordinates()
+        val rootW = root.size.width.toFloat()
+        val rootH = root.size.height.toFloat()
+        if (rootW > 0f && rootH > 0f) {
+            val rect = coords.boundsInRoot()
+            latestOrigin = TransformOrigin(
+                pivotFractionX = (rect.center.x / rootW).coerceIn(0f, 1f),
+                pivotFractionY = (rect.center.y / rootH).coerceIn(0f, 1f),
+            )
+        }
+        return latestOrigin
+    }
+
+    val measureMod = if (onOriginReady != null) {
+        Modifier.onGloballyPositioned { coords ->
+            coordsRef = coords
+            computeOrigin(coords)
+        }
+    } else {
+        Modifier
+    }
+    val notify: () -> Unit = {
+        onOriginReady?.invoke(computeOrigin(coordsRef))
+    }
+    return measureMod to notify
 }
 
 /** Pressable circular icon button with single surface layer and 48dp minimum touch target. */
@@ -104,25 +151,32 @@ fun SwayCircleIconButton(
     size: Dp = 52.dp,
     iconSize: Dp = 22.dp,
     testTag: String? = null,
+    onOriginCaptured: ((TransformOrigin) -> Unit)? = null,
 ) {
     val colors = SwayTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val bg = if (colors.isDark) colors.surfaceCard else colors.surface
+    val (originMod, captureOrigin) = rememberOriginTracker(onOriginCaptured)
 
     Box(
         modifier = modifier
+            .then(originMod)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .swayPressScale(pressed)
             .size(size.coerceAtLeast(48.dp))
             .clip(CircleShape)
             .background(bg)
             .border(1.dp, colors.borderSubtle, CircleShape)
+            .swayTapBubble(enabled = true)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    captureOrigin()
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -138,7 +192,7 @@ fun SwayCircleIconButton(
 @Immutable
 data class SwayAvatarData(
     val photoPath: String? = null,
-    val initials: String = "S",
+    val initials: String = "",
 )
 
 val LocalSwayAvatar = staticCompositionLocalOf { SwayAvatarData() }
@@ -195,16 +249,25 @@ fun SwayUserAvatar(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = initials.ifBlank { "S" },
-            style = SwayTextStyles.titleMd.copy(
-                fontSize = initialsFontSize,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp,
-            ),
-            color = if (colors.isDark) colors.brandPurple else colors.primary,
-            maxLines = 1,
-        )
+        if (initials.isNotBlank()) {
+            Text(
+                text = initials,
+                style = SwayTextStyles.titleMd.copy(
+                    fontSize = initialsFontSize,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                ),
+                color = if (colors.isDark) colors.brandPurple else colors.primary,
+                maxLines = 1,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = if (colors.isDark) colors.brandPurple else colors.primary,
+                modifier = Modifier.size((size.value * 0.5f).dp),
+            )
+        }
         if (imageRequest != null && !imageFailed) {
             AsyncImage(
                 model = imageRequest,
@@ -279,6 +342,8 @@ fun SwayTopHeader(
     greetingText: String? = null,
     firstActionTag: String = "header_action_1",
     secondActionTag: String = "header_action_2",
+    onFirstActionOrigin: ((TransformOrigin) -> Unit)? = null,
+    onSecondActionOrigin: ((TransformOrigin) -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -300,12 +365,14 @@ fun SwayTopHeader(
                 contentDescription = firstActionDescription,
                 onClick = onFirstActionClick,
                 testTag = firstActionTag,
+                onOriginCaptured = onFirstActionOrigin,
             )
             SwayCircleIconButton(
                 icon = secondActionIcon,
                 contentDescription = secondActionDescription,
                 onClick = onSecondActionClick,
                 testTag = secondActionTag,
+                onOriginCaptured = onSecondActionOrigin,
             )
         }
     }
@@ -346,6 +413,7 @@ fun SwayFilterPill(
         Modifier.border(1.dp, colors.borderSubtle, CircleShape)
     }
 
+    val haptics = LocalSwayHaptics.current
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -354,11 +422,15 @@ fun SwayFilterPill(
             .clip(CircleShape)
             .background(bg)
             .then(borderMod)
+            .swayTapBubble(enabled = true)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Tab,
-                onClick = onClick,
+                onClick = {
+                    haptics.soft()
+                    onClick()
+                },
             )
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
@@ -559,7 +631,13 @@ fun SwayVerticalBarChart(
         verticalAlignment = Alignment.Bottom,
     ) {
         bars.forEach { bar ->
-            val rawFraction = bar.fraction.coerceIn(0f, 1f)
+            val targetFraction = bar.fraction.coerceIn(0f, 1f)
+            // Animates smoothly from the bar's PREVIOUS value on data updates (never resets to 0).
+            val animatedBarFraction = animateFloatAsState(
+                targetValue = targetFraction,
+                animationSpec = SwayMotion.barProgressSpec(reduceMotion),
+                label = "sway_vbar_${bar.label}",
+            )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -569,27 +647,34 @@ fun SwayVerticalBarChart(
                         .width(barWidth)
                         .height(barHeight)
                         .clip(CircleShape)
-                        .background(trackColor),
+                        .background(trackColor)
+                        .then(
+                            if (bar.isToday) {
+                                Modifier.border(1.5.dp, if (colors.isDark) colors.brandPurple else colors.primary, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    if (rawFraction > 0.01f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val s = (rawFraction * animFactorState.value).coerceIn(0f, 1f)
-                                    scaleY = s
-                                    alpha = if (s > 0.005f) 1f else 0f
-                                    transformOrigin = TransformOrigin(0.5f, 1f)
-                                }
-                                .background(colors.barVerticalGradient, CircleShape),
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val s = (animatedBarFraction.value * animFactorState.value).coerceIn(0f, 1f)
+                                scaleY = s
+                                alpha = if (s > 0.005f) 1f else 0f
+                                transformOrigin = TransformOrigin(0.5f, 1f)
+                            }
+                            .background(colors.barVerticalGradient, CircleShape),
+                    )
                 }
                 Text(
                     text = bar.label,
-                    style = SwayTextStyles.labelSm,
-                    color = colors.onSurfaceMuted,
+                    style = SwayTextStyles.labelSm.copy(
+                        fontWeight = if (bar.isToday) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    color = if (bar.isToday) (if (colors.isDark) colors.brandPurple else colors.primary) else colors.onSurfaceMuted,
                 )
             }
         }
@@ -729,26 +814,31 @@ fun SwayFab(
         )
     }
 
+    val haptics = LocalSwayHaptics.current
     Box(
         modifier = modifier
             .testTag(testTag)
-            .swayPressScale(pressed)
+            .swayPressScale(pressed, pressedScale = SwayMotion.PRESS_SCALE_FAB)
             .then(shadowMod)
             .size(56.dp)
             .clip(CircleShape)
             .background(colors.brandFab)
+            .swayTapBubble(enabled = true)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    haptics.soft()
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = colors.onPrimary,
             modifier = Modifier
                 .size(26.dp)
                 .graphicsLayer { rotationZ = rotationState.value },
@@ -994,13 +1084,13 @@ fun SwayEmptyCard(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.onPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = actionLabel,
                         style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
+                        color = colors.onPrimary,
                     )
                 }
             }
@@ -1014,34 +1104,51 @@ fun SwayPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    isSaving: Boolean = false,
+    savingText: String = "Saving…",
     testTag: String? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp),
 ) {
     val colors = SwayTheme.colors
+    val reduceMotion = SwayTheme.reduceMotion
+    val haptics = LocalSwayHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val effectiveEnabled = enabled && !isSaving
+    val animatedAlpha = animateFloatAsState(
+        targetValue = if (effectiveEnabled || isSaving) 1f else CharcoalDisabledAlpha,
+        animationSpec = SwayMotion.stateSpec(reduceMotion),
+        label = "primary_btn_alpha",
+    )
 
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .swayPressScale(pressed && enabled)
+            .swayPressScale(pressed && effectiveEnabled)
             .height(50.dp)
+            .graphicsLayer { alpha = animatedAlpha.value }
             .clip(CircleShape)
-            .background(if (enabled) colors.primary else colors.borderSubtle)
+            .background(colors.primary)
+            .swayTapBubble(enabled = effectiveEnabled)
             .clickable(
-                enabled = enabled,
+                enabled = effectiveEnabled,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    if (effectiveEnabled) {
+                        haptics.soft()
+                        onClick()
+                    }
+                },
             )
             .padding(contentPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text,
+            text = if (isSaving) savingText else text,
             style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-            color = if (enabled) Color.White else colors.onSurfaceMuted,
+            color = colors.onPrimary,
             maxLines = 1,
         )
     }

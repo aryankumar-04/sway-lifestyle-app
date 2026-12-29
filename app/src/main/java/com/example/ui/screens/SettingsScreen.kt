@@ -53,12 +53,15 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -95,7 +98,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -114,9 +119,12 @@ import com.example.data.WeekStartDay
 import com.example.data.PendingAvatarMode
 import com.example.data.SwayProfileDraft
 import com.example.ui.components.SwayUserAvatar
+import com.example.ui.components.swayAnimatedBorder
 import com.example.ui.components.swayPressScale
+import com.example.ui.components.swayTapBubble
+import com.example.ui.theme.CharcoalDisabledAlpha
+import com.example.ui.theme.LocalSwayHaptics
 import com.example.ui.theme.SwayMotion
-import com.example.ui.theme.SwayPrimary
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
 import java.text.SimpleDateFormat
@@ -147,6 +155,7 @@ fun SettingsScreen(
     onWeekStartChange: (WeekStartDay) -> Unit,
     onTimeFormatChange: (TimeFormatMode) -> Unit,
     onStartScreenChange: (StartScreen) -> Unit,
+    onHapticsChange: (Boolean) -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackupFile: (Uri) -> Unit,
     onConfirmImportBackup: () -> Unit,
@@ -156,14 +165,15 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val dismissOnScroll = rememberDismissKeyboardOnLargeScroll(imeVisible = imeVisible)
 
-    val dangerColor = if (colors.isDark) Color(0xFFF87171) else Color(0xFFDC2626)
-    val dangerBg = Color(0xFFEF4444).copy(alpha = if (colors.isDark) 0.16f else 0.12f)
+    val dangerColor = colors.danger
+    val dangerBg = colors.dangerContainer
 
     var draftName by rememberSaveable { mutableStateOf(settings.userName) }
     var draftDesc by rememberSaveable { mutableStateOf(settings.userDescription) }
@@ -336,7 +346,7 @@ fun SettingsScreen(
                             SwayUserAvatar(
                                 size = 96.dp,
                                 photoPath = previewAvatarPath,
-                                initials = settings.initials,
+                                initials = if (settings.userName.isBlank()) "" else settings.initials,
                                 borderWidth = 1.dp,
                                 borderColor = colors.borderSubtle,
                                 modifier = Modifier.clickable(
@@ -388,25 +398,33 @@ fun SettingsScreen(
                     }
 
                     // Name field
+                    val nameInteraction = remember { MutableInteractionSource() }
+                    var nameFocused by remember { mutableStateOf(false) }
+                    val nameLabelColor by animateColorAsState(
+                        targetValue = if (nameFocused) (if (colors.isDark) colors.brandPurple else colors.primary) else colors.onSurfaceMuted,
+                        animationSpec = SwayMotion.stateSpec(SwayTheme.reduceMotion),
+                        label = "settings_name_label_col",
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .bringIntoViewRequester(nameRequester)
                             .clip(RoundedCornerShape(16.dp))
                             .background(colors.surface)
-                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                            .swayAnimatedBorder(interactionSource = nameInteraction, cornerRadius = 16.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_name_label),
                             style = SwayTextStyles.labelSm,
-                            color = colors.onSurfaceMuted,
+                            color = nameLabelColor,
                         )
                         BasicTextField(
                             value = draftName,
                             onValueChange = { draftName = it.take(PROFILE_NAME_MAX_LENGTH) },
                             singleLine = true,
+                            interactionSource = nameInteraction,
                             textStyle = SwayTextStyles.bodyLg.copy(
                                 color = colors.onSurface,
                                 fontWeight = FontWeight.Medium,
@@ -426,6 +444,7 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .testTag("settings_name_input")
                                 .onFocusChanged { state ->
+                                    nameFocused = state.isFocused
                                     if (state.isFocused) {
                                         scope.launch { nameRequester.bringIntoView() }
                                     }
@@ -446,20 +465,27 @@ fun SettingsScreen(
                     }
 
                     // Description field with live X/100 counter
+                    val descInteraction = remember { MutableInteractionSource() }
+                    var descFocused by remember { mutableStateOf(false) }
+                    val descLabelColor by animateColorAsState(
+                        targetValue = if (descFocused) (if (colors.isDark) colors.brandPurple else colors.primary) else colors.onSurfaceMuted,
+                        animationSpec = SwayMotion.stateSpec(SwayTheme.reduceMotion),
+                        label = "settings_desc_label_col",
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .bringIntoViewRequester(descRequester)
                             .clip(RoundedCornerShape(16.dp))
                             .background(colors.surface)
-                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                            .swayAnimatedBorder(interactionSource = descInteraction, cornerRadius = 16.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_description_label),
                             style = SwayTextStyles.labelSm,
-                            color = colors.onSurfaceMuted,
+                            color = descLabelColor,
                         )
                         BasicTextField(
                             value = draftDesc,
@@ -467,6 +493,7 @@ fun SettingsScreen(
                             singleLine = false,
                             minLines = 2,
                             maxLines = 4,
+                            interactionSource = descInteraction,
                             textStyle = SwayTextStyles.bodyMd.copy(color = colors.onSurface),
                             cursorBrush = SolidColor(colors.primary),
                             keyboardOptions = KeyboardOptions(
@@ -483,6 +510,7 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .testTag("settings_description_input")
                                 .onFocusChanged { state ->
+                                    descFocused = state.isFocused
                                     if (state.isFocused) {
                                         scope.launch { descRequester.bringIntoView() }
                                     }
@@ -508,37 +536,31 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Inline Save Profile button with exact disabled/enabled theme tokens and smooth transition
-                    val disabledBg = if (colors.isDark) Color(0xFF2F264A) else Color(0xFFE8E6EE)
-                    val disabledText = if (colors.isDark) Color(0xFF77708F) else Color(0xFF8A8792)
-                    val targetSaveBg = if (canSave) SwayPrimary else disabledBg
-                    val targetSaveText = if (canSave) Color.White else disabledText
-                    val animatedSaveBg by animateColorAsState(
-                        targetValue = targetSaveBg,
-                        animationSpec = tween(durationMillis = if (SwayTheme.reduceMotion) 0 else 180),
-                        label = "save_profile_bg",
-                    )
-                    val animatedSaveText by animateColorAsState(
-                        targetValue = targetSaveText,
-                        animationSpec = tween(durationMillis = if (SwayTheme.reduceMotion) 0 else 180),
-                        label = "save_profile_text",
-                    )
+                    // Inline Save Profile button using the shared disabled/saving rule with smooth fade + tap bubble
                     val saveInteraction = remember { MutableInteractionSource() }
                     val savePressed by saveInteraction.collectIsPressedAsState()
+                    val animatedSaveAlpha by animateFloatAsState(
+                        targetValue = if (canSave || isBusy) 1f else CharcoalDisabledAlpha,
+                        animationSpec = SwayMotion.stateSpec(SwayTheme.reduceMotion),
+                        label = "save_profile_alpha",
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
                             .testTag("settings_save_profile_button")
                             .swayPressScale(savePressed && canSave)
+                            .graphicsLayer { alpha = animatedSaveAlpha }
                             .clip(CircleShape)
-                            .background(animatedSaveBg)
+                            .background(colors.primary)
+                            .swayTapBubble(enabled = canSave)
                             .clickable(
                                 enabled = canSave,
                                 interactionSource = saveInteraction,
                                 indication = androidx.compose.material3.ripple(bounded = true),
                                 role = Role.Button,
                             ) {
+                                haptics.soft()
                                 focusManager.clearFocus()
                                 keyboard?.hide()
                                 val trimmedName = draftName.trim().take(PROFILE_NAME_MAX_LENGTH)
@@ -559,9 +581,9 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.settings_save_profile),
+                            text = if (isBusy) "Saving…" else stringResource(R.string.settings_save_profile),
                             style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.SemiBold),
-                            color = animatedSaveText,
+                            color = colors.onPrimary,
                             maxLines = 1,
                         )
                     }
@@ -620,7 +642,11 @@ fun SettingsScreen(
                         iconTint = colors.accentYellow,
                         iconBg = colors.cardYellow,
                         title = stringResource(R.string.settings_time_format),
-                        trailingValue = if (effectiveIs24Hour) "24-hour" else "12-hour",
+                        trailingValue = when (settings.timeFormatMode) {
+                            TimeFormatMode.SYSTEM -> "System"
+                            TimeFormatMode.H12 -> "12-hour"
+                            TimeFormatMode.H24 -> "24-hour"
+                        },
                         onClick = { activeSheetName = SettingsSheet.TIME_FORMAT.name },
                         testTag = "settings_row_time_format",
                     )
@@ -634,6 +660,42 @@ fun SettingsScreen(
                         onClick = { activeSheetName = SettingsSheet.START_SCREEN.name },
                         testTag = "settings_row_start_screen",
                     )
+                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .testTag("settings_row_haptics")
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        SettingsIconBadge(
+                            icon = Icons.Rounded.Vibration,
+                            tint = colors.accentPink,
+                            background = colors.cardPink,
+                        )
+                        Text(
+                            text = "Haptics",
+                            style = SwayTextStyles.labelLg.copy(fontWeight = FontWeight.Medium),
+                            color = colors.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = settings.hapticsEnabled,
+                            onCheckedChange = { enabled ->
+                                onHapticsChange(enabled)
+                                if (enabled) haptics.soft()
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.onPrimary,
+                                checkedTrackColor = colors.primary,
+                                uncheckedThumbColor = colors.onSurfaceMuted,
+                                uncheckedTrackColor = if (colors.isDark) colors.surfaceRaised else colors.borderSubtle.copy(alpha = 0.6f),
+                                uncheckedBorderColor = colors.borderSubtle,
+                            ),
+                        )
+                    }
                 }
             }
 
@@ -676,7 +738,10 @@ fun SettingsScreen(
                         titleColor = dangerColor,
                         subtitleColor = dangerColor.copy(alpha = 0.85f),
                         enabled = !isBusy,
-                        onClick = { showDeleteConfirm = true },
+                        onClick = {
+                            haptics.soft()
+                            showDeleteConfirm = true
+                        },
                         testTag = "settings_row_delete_all",
                     )
                 }
@@ -749,14 +814,14 @@ fun SettingsScreen(
 
     // Time format picker sheet
     if (activeSheet == SettingsSheet.TIME_FORMAT) {
-        val selectedFormat = if (effectiveIs24Hour) TimeFormatMode.H24 else TimeFormatMode.H12
         SettingsChoiceSheet(
             title = stringResource(R.string.settings_time_format),
             options = listOf(
+                TimeFormatMode.SYSTEM to "System",
                 TimeFormatMode.H12 to "12-hour",
                 TimeFormatMode.H24 to "24-hour",
             ),
-            selected = selectedFormat,
+            selected = settings.timeFormatMode,
             onSelect = {
                 onTimeFormatChange(it)
                 activeSheetName = null
@@ -798,7 +863,9 @@ fun SettingsScreen(
                     text = "Importing this backup will replace all current data in Sway.\n\n" +
                         "Notes: ${s.noteCount}  •  Tasks: ${s.taskCount}\n" +
                         "Events: ${s.eventCount}  •  Goals: ${s.goalCount}\n" +
-                        "Focus logs: ${s.focusCount}  •  Photo: $photoLabel",
+                        "Goal logs: ${s.goalLogCount}  •  Milestones: ${s.milestoneCount}\n" +
+                        "Focus logs: ${s.focusCount}  •  Custom items: ${s.customOptionCount}\n" +
+                        "Photo: $photoLabel",
                     style = SwayTextStyles.bodyMd,
                     color = colors.onSurfaceMuted,
                 )
@@ -846,15 +913,15 @@ fun SettingsScreen(
                     color = colors.onSurfaceMuted,
                 )
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDeleteAllData()
-                    },
-                    modifier = Modifier.testTag("settings_confirm_delete_all_button"),
-                ) {
+                    confirmButton = {
+                        TextButton(
+                            enabled = !isBusy,
+                            onClick = {
+                                showDeleteConfirm = false
+                                onDeleteAllData()
+                            },
+                            modifier = Modifier.testTag("settings_confirm_delete_all_button"),
+                        ) {
                     Text(
                         text = stringResource(R.string.delete),
                         color = dangerColor,
@@ -1054,6 +1121,7 @@ private fun ThemeSegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val reduceMotion = SwayTheme.reduceMotion
     val density = LocalDensity.current
     val options = remember {
@@ -1070,7 +1138,7 @@ private fun ThemeSegmentedControl(
         label = "settings_theme_pill",
     )
     val trackBg = if (colors.isDark) colors.surfaceRaised else colors.borderSubtle.copy(alpha = 0.7f)
-    val pillBg = if (colors.isDark) colors.surfaceCard else colors.surface
+    val pillBg = if (colors.isDark) colors.surfacePressed else colors.surface
 
     BoxWithConstraints(
         modifier = modifier
@@ -1107,7 +1175,7 @@ private fun ThemeSegmentedControl(
                 },
         )
 
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
             options.forEach { (mode, labelRes) ->
                 val active = mode == selected
                 Box(
@@ -1115,8 +1183,12 @@ private fun ThemeSegmentedControl(
                         .weight(1f)
                         .fillMaxHeight()
                         .testTag("settings_theme_${mode.key}")
+                        .semantics { this.selected = active }
                         .clip(RoundedCornerShape(11.dp))
-                        .clickable(role = Role.RadioButton) { onSelect(mode) },
+                        .clickable(role = Role.RadioButton) {
+                            haptics.soft()
+                            onSelect(mode)
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1144,13 +1216,13 @@ private fun PhotoOptionsSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = SwayTheme.colors
-    val dangerColor = if (colors.isDark) Color(0xFFF87171) else Color(0xFFDC2626)
+    val dangerColor = colors.danger
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceRaised,
-        scrimColor = Color.Black.copy(alpha = 0.4f),
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -1234,7 +1306,7 @@ private fun <T> SettingsChoiceSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceRaised,
-        scrimColor = Color.Black.copy(alpha = 0.4f),
+        scrimColor = colors.dialogScrim,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -1249,12 +1321,20 @@ private fun <T> SettingsChoiceSheet(
             Spacer(modifier = Modifier.height(2.dp))
             options.forEach { (value, label) ->
                 val active = value == selected
+                val activeBg = colors.surfacePressed
+                val activeBorder = colors.primary
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (active) colors.cardLavender else colors.surfaceCard)
+                        .background(if (active) activeBg else colors.surfaceCard)
+                        .border(
+                            width = if (active) 1.5.dp else 0.dp,
+                            color = if (active) activeBorder else Color.Transparent,
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        .semantics { this.selected = active }
                         .clickable(role = Role.RadioButton) { onSelect(value) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1262,19 +1342,32 @@ private fun <T> SettingsChoiceSheet(
                 ) {
                     Text(
                         text = label,
-                        style = SwayTextStyles.labelLg,
-                        color = if (active) {
-                            if (colors.isDark) colors.brandPurple else colors.primary
-                        } else {
-                            colors.onSurface
-                        },
+                        style = SwayTextStyles.labelLg.copy(
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (active) colors.onSurface else colors.onSurface,
                     )
                     if (active) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Selected",
-                            tint = if (colors.isDark) colors.brandPurple else colors.primary,
-                            modifier = Modifier.size(20.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(activeBorder),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = colors.onPrimary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, colors.onSurfaceMuted.copy(alpha = 0.5f), CircleShape),
                         )
                     }
                 }

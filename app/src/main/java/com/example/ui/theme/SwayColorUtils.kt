@@ -111,7 +111,7 @@ fun argbToHsv(argb: Int): FloatArray {
 /** Creates a calm, readable card background tint from [accent] for Light and Dark themes. */
 fun softCardBackground(accent: Color, isDark: Boolean): Color {
     return if (isDark) {
-        lerp(DarkSurfaceCard, accent, 0.20f)
+        lerp(CharcoalCard, accent, DarkCardTintAlpha)
     } else {
         lerp(Color.White, accent, 0.14f)
     }

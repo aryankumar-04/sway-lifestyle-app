@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -19,16 +21,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -38,64 +41,197 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.CustomOptionEntity
 import com.example.data.NoteEntity
 import com.example.ui.DisplayNoteItem
-import com.example.ui.NoteFilter
+import com.example.ui.NotesSubRoute
 import com.example.ui.NotesUiState
+import com.example.ui.components.CustomOptionDialog
+import com.example.ui.components.LocalSwayActionOverlay
 import com.example.ui.components.NoteCardWatermark
+import com.example.ui.components.QuickActionMenuRequest
+import com.example.ui.components.SelectionDomain
+import com.example.ui.components.SwayDeleteConfirmDialog
 import com.example.ui.components.SwayBadge
 import com.example.ui.components.SwayEmptyCard
+import com.example.ui.components.SwayPinBadge
 import com.example.ui.components.SwaySectionHeader
+import com.example.ui.components.SwaySelectionCheckBadge
 import com.example.ui.components.SwayTopHeader
 import com.example.ui.components.swayPressScale
+import com.example.ui.components.swaySelectableCardBorder
+import com.example.ui.theme.LocalSwayHaptics
+import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
 import com.example.ui.theme.SwayTheme
-import com.example.ui.theme.SwayTint
+import com.example.ui.theme.contrastInkFor
+import com.example.ui.theme.parseCustomColor
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NotesScreen(
     uiState: NotesUiState,
+    subRoute: NotesSubRoute,
     listState: LazyListState,
     onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
+    onSearchClick: (TransformOrigin) -> Unit,
     onMoreClick: () -> Unit,
-    onFilterClick: (NoteFilter) -> Unit,
-    onNotebookClick: (String?) -> Unit,
+    onOpenSubRoute: (NotesSubRoute) -> Unit,
+    onSharedClick: () -> Unit,
     onNoteClick: (NoteEntity) -> Unit,
-    onAddNote: () -> Unit,
+    onTogglePin: (NoteEntity) -> Unit,
+    onRequestDeleteNote: (NoteEntity) -> Unit,
+    selectionMode: Boolean,
+    selectedNoteIds: Set<Long>,
+    onStartSelect: (Long) -> Unit,
+    onToggleSelect: (Long) -> Unit,
+    onAddNote: (preselectedNotebook: String) -> Unit,
+    onRenameNotebook: (CustomOptionEntity, String) -> Unit,
+    onDeleteNotebook: (CustomOptionEntity) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
-    val activeFilter = uiState.activeFilter
-    val activeNotebook = uiState.activeNotebook
-    val filteredNotes = uiState.filteredNotes
-    val pinnedNotes = uiState.pinnedNotes
-    val notebookCounts = uiState.notebookCounts
-    val recentEdited = uiState.recentEdited
+    val haptics = LocalSwayHaptics.current
+    var managingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
+    var renamingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
+    var deletingNotebook by remember { mutableStateOf<CustomOptionEntity?>(null) }
+
+    managingNotebook?.let { opt ->
+        AlertDialog(
+            onDismissRequest = { managingNotebook = null },
+            containerColor = colors.surfaceRaised,
+            title = { Text(opt.name, style = SwayTextStyles.titleLg, color = colors.onSurface) },
+            text = {
+                Text(
+                    "Rename this notebook or delete it (its notes will move to Personal).",
+                    style = SwayTextStyles.bodyMd,
+                    color = colors.onSurfaceMuted,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        managingNotebook = null
+                        renamingNotebook = opt
+                    },
+                ) { Text("Rename", color = colors.primary, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        haptics.soft()
+                        managingNotebook = null
+                        deletingNotebook = opt
+                    },
+                ) { Text("Delete", color = colors.danger, fontWeight = FontWeight.SemiBold) }
+            },
+        )
+    }
+
+    renamingNotebook?.let { opt ->
+        CustomOptionDialog(
+            title = "Rename notebook",
+            existingNames = uiState.notebookCounts.map { it.name },
+            initialName = opt.name,
+            isEditing = true,
+            onConfirm = { newName, _ ->
+                onRenameNotebook(opt, newName)
+                renamingNotebook = null
+            },
+            onDismiss = { renamingNotebook = null },
+        )
+    }
+
+    deletingNotebook?.let { opt ->
+        SwayDeleteConfirmDialog(
+            itemName = opt.name,
+            title = "Delete \"${opt.name}\"?",
+            body = "All notes inside \"${opt.name}\" will be moved to Personal.",
+            onConfirm = {
+                onDeleteNotebook(opt)
+                deletingNotebook = null
+            },
+            onDismiss = { deletingNotebook = null },
+        )
+    }
+
+    // Sub-screens inside the Notes tab: no back button, bottom bar stays, system back returns.
+    if (subRoute != NotesSubRoute.Root) {
+        NotesSubScreenContent(
+            uiState = uiState,
+            subRoute = subRoute,
+            onProfileClick = onProfileClick,
+            onSearchClick = onSearchClick,
+            onMoreClick = onMoreClick,
+            onOpenSubRoute = onOpenSubRoute,
+            onNoteClick = onNoteClick,
+            onTogglePin = onTogglePin,
+            onRequestDeleteNote = onRequestDeleteNote,
+            selectionMode = selectionMode,
+            selectedNoteIds = selectedNoteIds,
+            onStartSelect = onStartSelect,
+            onToggleSelect = onToggleSelect,
+            onAddNote = onAddNote,
+            contentPadding = contentPadding,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val actionOverlay = LocalSwayActionOverlay.current
+    val openNoteMenu: (DisplayNoteItem, Rect) -> Unit = { displayItem, bounds ->
+        actionOverlay?.show(
+            QuickActionMenuRequest(
+                domain = SelectionDomain.NOTES,
+                itemId = displayItem.note.id,
+                itemLabel = displayItem.note.title,
+                anchorBoundsInRoot = bounds,
+                isPinned = displayItem.note.isPinned,
+                showPin = true,
+                onTogglePin = { onTogglePin(displayItem.note) },
+                onSelect = { onStartSelect(displayItem.note.id) },
+                onDeleteRequest = { onRequestDeleteNote(displayItem.note) },
+                cardPreview = {
+                    NoteCard(
+                        item = displayItem,
+                        onClick = {},
+                        selectionMode = false,
+                        isSelected = false,
+                        isPreview = true,
+                    )
+                },
+            ),
+        )
+    }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -112,21 +248,29 @@ fun NotesScreen(
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             // Top Bar
-            item(key = "notes_header", contentType = "header") {
-                SwayTopHeader(
-                    onProfileClick = onProfileClick,
-                    firstActionIcon = Icons.Rounded.Search,
-                    firstActionDescription = stringResource(R.string.cd_search),
-                    onFirstActionClick = onSearchClick,
-                    firstActionTag = "notes_search_button",
-                    secondActionIcon = Icons.Rounded.MoreHoriz,
-                    secondActionDescription = stringResource(R.string.cd_more_options),
-                    onSecondActionClick = onMoreClick,
-                    secondActionTag = "notes_more_button",
-                )
+            if (!selectionMode) {
+                item(key = "notes_header", contentType = "header") {
+                    val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
+                    SwayTopHeader(
+                        onProfileClick = onProfileClick,
+                        firstActionIcon = Icons.Rounded.Search,
+                        firstActionDescription = stringResource(R.string.cd_search),
+                        onFirstActionClick = { onSearchClick(searchOrigin.value) },
+                        firstActionTag = "notes_search_button",
+                        onFirstActionOrigin = { searchOrigin.value = it },
+                        secondActionIcon = Icons.Rounded.MoreHoriz,
+                        secondActionDescription = stringResource(R.string.cd_more_options),
+                        onSecondActionClick = onMoreClick,
+                        secondActionTag = "notes_more_button",
+                    )
+                }
+            } else {
+                item(key = "notes_sel_spacer") {
+                    Spacer(modifier = Modifier.height(60.dp))
+                }
             }
 
-            // Browse 4-tile grid
+            // 1. Browse 4-tile grid (Shared shows "Coming soon" snackbar only)
             item(key = "notes_browse", contentType = "browse_grid") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
@@ -143,10 +287,7 @@ fun NotesScreen(
                             icon = Icons.Rounded.Star,
                             bg = colors.cardLavender,
                             tint = colors.brandPurple,
-                            selected = activeNotebook == null && activeFilter == NoteFilter.SHORTCUT,
-                            onClick = {
-                                onFilterClick(if (activeFilter == NoteFilter.SHORTCUT) NoteFilter.ALL else NoteFilter.SHORTCUT)
-                            },
+                            onClick = { onOpenSubRoute(NotesSubRoute.Shortcut) },
                             modifier = Modifier.weight(1f),
                         )
                         BrowseTile(
@@ -154,10 +295,7 @@ fun NotesScreen(
                             icon = Icons.Rounded.Sell,
                             bg = colors.cardBlue,
                             tint = colors.accentBlue,
-                            selected = activeNotebook == null && activeFilter == NoteFilter.TAGS,
-                            onClick = {
-                                onFilterClick(if (activeFilter == NoteFilter.TAGS) NoteFilter.ALL else NoteFilter.TAGS)
-                            },
+                            onClick = { onOpenSubRoute(NotesSubRoute.Tags) },
                             modifier = Modifier.weight(1f),
                         )
                         BrowseTile(
@@ -165,10 +303,7 @@ fun NotesScreen(
                             icon = Icons.Rounded.Schedule,
                             bg = colors.cardYellow,
                             tint = colors.accentYellow,
-                            selected = activeNotebook == null && activeFilter == NoteFilter.RECENT,
-                            onClick = {
-                                onFilterClick(if (activeFilter == NoteFilter.RECENT) NoteFilter.ALL else NoteFilter.RECENT)
-                            },
+                            onClick = { onOpenSubRoute(NotesSubRoute.Recent) },
                             modifier = Modifier.weight(1f),
                         )
                         BrowseTile(
@@ -176,146 +311,99 @@ fun NotesScreen(
                             icon = Icons.Rounded.Group,
                             bg = colors.cardPink,
                             tint = colors.accentPink,
-                            selected = activeNotebook == null && activeFilter == NoteFilter.SHARED,
-                            onClick = {
-                                onFilterClick(if (activeFilter == NoteFilter.SHARED) NoteFilter.ALL else NoteFilter.SHARED)
-                            },
+                            onClick = onSharedClick,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
 
-            // Active filter / notebook header
-            item(key = "notes_section_title", contentType = "section_header") {
-                val heading = when {
-                    activeNotebook != null -> activeNotebook
-                    activeFilter == NoteFilter.ALL -> "Daily Notes"
-                    else -> "${activeFilter.label} Notes"
+            // 2. Pinned section (hidden if empty) — uses the exact same NoteCard component!
+            if (uiState.pinnedNotes.isNotEmpty()) {
+                item(key = "notes_pinned_heading", contentType = "section_header") {
+                    Text(
+                        text = "Pinned",
+                        style = SwayTextStyles.titleMd,
+                        color = colors.onSurface,
+                    )
                 }
-                val isFiltered = activeNotebook != null || activeFilter != NoteFilter.ALL
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = heading,
-                            style = SwayTextStyles.headlineMd,
-                            color = colors.onSurface,
-                        )
-                        Text(
-                            text = "${filteredNotes.size} ${if (filteredNotes.size == 1) "Note" else "Notes"}",
-                            style = SwayTextStyles.bodySm,
-                            color = colors.onSurfaceMuted,
-                        )
-                    }
-                    if (isFiltered) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button) {
-                                    onNotebookClick(null)
-                                    onFilterClick(NoteFilter.ALL)
-                                }
-                                .height(48.dp)
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear filter",
-                                    tint = colors.seeAll,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "Clear",
-                                    style = SwayTextStyles.labelLg,
-                                    color = colors.seeAll,
-                                )
-                            }
-                        }
-                    }
+                items(
+                    items = uiState.pinnedNotes,
+                    key = { "pinned_note_${it.note.id}" },
+                    contentType = { "note_card" },
+                ) { item ->
+                    val isSelected = item.note.id in selectedNoteIds
+                    NoteCard(
+                        item = item,
+                        onClick = {
+                            if (selectionMode) onToggleSelect(item.note.id) else onNoteClick(item.note)
+                        },
+                        onLongClick = { bounds ->
+                            if (selectionMode) onToggleSelect(item.note.id) else openNoteMenu(item, bounds)
+                        },
+                        selectionMode = selectionMode,
+                        isSelected = isSelected,
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
+                    )
                 }
             }
 
-            // Notes list or empty state
-            if (filteredNotes.isEmpty()) {
+            // 3. Daily Notes (does NOT repeat pinned notes)
+            item(key = "notes_daily_title", contentType = "section_header") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Daily Notes",
+                        style = SwayTextStyles.headlineMd,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = "${uiState.dailyNotes.size} ${if (uiState.dailyNotes.size == 1) "Note" else "Notes"}",
+                        style = SwayTextStyles.bodySm,
+                        color = colors.onSurfaceMuted,
+                    )
+                }
+            }
+
+            if (uiState.dailyNotes.isEmpty()) {
                 item(key = "notes_empty", contentType = "empty_card") {
-                    if (activeFilter == NoteFilter.SHARED) {
-                        SwayEmptyCard(
-                            icon = Icons.Rounded.Group,
-                            title = "No shared notes yet",
-                            subtitle = "Sway keeps everything private and offline on your device.",
-                        )
-                    } else {
-                        SwayEmptyCard(
-                            icon = Icons.Rounded.Description,
-                            title = "No notes here yet",
-                            subtitle = "Tap the button below to capture your first thought.",
-                            actionLabel = "New Note",
-                            onActionClick = onAddNote,
-                        )
-                    }
+                    SwayEmptyCard(
+                        icon = Icons.Rounded.Description,
+                        title = if (uiState.pinnedNotes.isNotEmpty()) "All notes are pinned" else "No notes here yet",
+                        subtitle = "Tap the button below to capture a new note.",
+                        actionLabel = "New Note",
+                        onActionClick = { onAddNote("") },
+                    )
                 }
             } else {
                 items(
-                    items = filteredNotes,
+                    items = uiState.dailyNotes,
                     key = { "note_${it.note.id}" },
                     contentType = { "note_card" },
                 ) { item ->
+                    val isSelected = item.note.id in selectedNoteIds
                     NoteCard(
                         item = item,
-                        onClick = { onNoteClick(item.note) },
+                        onClick = {
+                            if (selectionMode) onToggleSelect(item.note.id) else onNoteClick(item.note)
+                        },
+                        onLongClick = { bounds ->
+                            if (selectionMode) onToggleSelect(item.note.id) else openNoteMenu(item, bounds)
+                        },
+                        selectionMode = selectionMode,
+                        isSelected = isSelected,
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
                     )
                 }
             }
 
-            // Pinned section
-            if (pinnedNotes.isNotEmpty() && activeFilter == NoteFilter.ALL && activeNotebook == null) {
-                item(key = "notes_pinned", contentType = "pinned_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "Pinned",
-                            style = SwayTextStyles.titleMd,
-                            color = colors.onSurface,
-                        )
-                        val rows = remember(pinnedNotes) { pinnedNotes.chunked(2) }
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            rows.forEach { pair ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    pair.forEachIndexed { idx, pinned ->
-                                        PinnedNoteCard(
-                                            note = pinned,
-                                            isAlt = idx % 2 == 1,
-                                            onClick = { onNoteClick(pinned) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Notebooks section
+            // 4. Notebooks section (long-press custom notebooks to rename / delete)
             item(key = "notes_notebooks", contentType = "notebooks_card") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SwaySectionHeader(
-                        title = "Notebooks",
-                        actionText = if (activeNotebook != null) "Show All" else null,
-                        onActionClick = { onNotebookClick(null) },
-                    )
+                    SwaySectionHeader(title = "Notebooks")
                     val nbColors = remember(colors) {
                         listOf(colors.accentPink, colors.accentBlue, colors.brandPurple, colors.accentYellow)
                     }
@@ -330,13 +418,19 @@ fun NotesScreen(
                                 shape = RoundedCornerShape(24.dp),
                             ),
                     ) {
-                        notebookCounts.forEachIndexed { idx, nb ->
+                        uiState.notebookCounts.forEachIndexed { idx, nb ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(role = Role.Button) {
-                                        onNotebookClick(if (activeNotebook == nb.name) null else nb.name)
-                                    }
+                                    .testTag("notebook_row_${nb.name.lowercase().replace(" ", "_")}")
+                                    .combinedClickable(
+                                        role = Role.Button,
+                                        onClick = {
+                                            haptics.soft()
+                                            onOpenSubRoute(NotesSubRoute.Notebook(nb.name))
+                                        },
+                                        onLongClick = nb.customOption?.let { opt -> { haptics.medium(); managingNotebook = opt } },
+                                    )
                                     .heightIn(min = 52.dp)
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -375,7 +469,7 @@ fun NotesScreen(
                                     )
                                 }
                             }
-                            if (idx < notebookCounts.lastIndex) {
+                            if (idx < uiState.notebookCounts.lastIndex) {
                                 HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
                             }
                         }
@@ -383,8 +477,8 @@ fun NotesScreen(
                 }
             }
 
-            // Recently Edited
-            if (recentEdited.isNotEmpty()) {
+            // 5. Recently Edited
+            if (uiState.recentEdited.isNotEmpty()) {
                 item(key = "notes_recently_edited", contentType = "recently_edited") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -403,7 +497,7 @@ fun NotesScreen(
                                     shape = RoundedCornerShape(24.dp),
                                 ),
                         ) {
-                            recentEdited.forEachIndexed { idx, recentItem ->
+                            uiState.recentEdited.forEachIndexed { idx, recentItem ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -438,7 +532,7 @@ fun NotesScreen(
                                         color = colors.onSurfaceMuted,
                                     )
                                 }
-                                if (idx < recentEdited.lastIndex) {
+                                if (idx < uiState.recentEdited.lastIndex) {
                                     HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
                                 }
                             }
@@ -446,15 +540,290 @@ fun NotesScreen(
                     }
                 }
             }
+        }
+    }
+}
 
-            item(key = "notes_footer", contentType = "footer") {
-                Text(
-                    text = "You're all caught up \u2728",
-                    style = SwayTextStyles.bodySm,
-                    color = colors.onSurfaceMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+@Composable
+private fun NotesSubScreenContent(
+    uiState: NotesUiState,
+    subRoute: NotesSubRoute,
+    onProfileClick: () -> Unit,
+    onSearchClick: (TransformOrigin) -> Unit,
+    onMoreClick: () -> Unit,
+    onOpenSubRoute: (NotesSubRoute) -> Unit,
+    onNoteClick: (NoteEntity) -> Unit,
+    onTogglePin: (NoteEntity) -> Unit,
+    onRequestDeleteNote: (NoteEntity) -> Unit,
+    selectionMode: Boolean,
+    selectedNoteIds: Set<Long>,
+    onStartSelect: (Long) -> Unit,
+    onToggleSelect: (Long) -> Unit,
+    onAddNote: (preselectedNotebook: String) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
+    val subListState = rememberLazyListState()
+    val actionOverlay = LocalSwayActionOverlay.current
+    val openNoteMenu: (DisplayNoteItem, Rect) -> Unit = { displayItem, bounds ->
+        actionOverlay?.show(
+            QuickActionMenuRequest(
+                domain = SelectionDomain.NOTES,
+                itemId = displayItem.note.id,
+                itemLabel = displayItem.note.title,
+                anchorBoundsInRoot = bounds,
+                isPinned = displayItem.note.isPinned,
+                showPin = true,
+                onTogglePin = { onTogglePin(displayItem.note) },
+                onSelect = { onStartSelect(displayItem.note.id) },
+                onDeleteRequest = { onRequestDeleteNote(displayItem.note) },
+                cardPreview = {
+                    NoteCard(
+                        item = displayItem,
+                        onClick = {},
+                        selectionMode = false,
+                        isSelected = false,
+                        isPreview = true,
+                    )
+                },
+            ),
+        )
+    }
+
+    val title: String
+    val subtitle: String
+    val notesList: List<DisplayNoteItem>
+    val preselectNb: String
+    val emptyIcon: ImageVector
+    val emptyTitle: String
+    val emptySub: String
+
+    when (subRoute) {
+        NotesSubRoute.Root -> return
+        is NotesSubRoute.Notebook -> {
+            title = subRoute.name
+            notesList = uiState.allDisplayNotes.filter { it.note.notebook.equals(subRoute.name, ignoreCase = true) }
+            subtitle = "${notesList.size} ${if (notesList.size == 1) "Note" else "Notes"}"
+            preselectNb = subRoute.name
+            emptyIcon = Icons.AutoMirrored.Rounded.MenuBook
+            emptyTitle = "No notes in ${subRoute.name}"
+            emptySub = "Tap the + button below to add your first note here."
+        }
+        NotesSubRoute.Shortcut -> {
+            title = "Shortcuts"
+            notesList = uiState.shortcutNotes
+            subtitle = "${notesList.size} ${if (notesList.size == 1) "Note" else "Notes"}"
+            preselectNb = ""
+            emptyIcon = Icons.Rounded.Star
+            emptyTitle = "No shortcut notes yet"
+            emptySub = "Toggle Add to Shortcut or Pin on a note to keep it handy."
+        }
+        NotesSubRoute.Recent -> {
+            title = "Recent"
+            notesList = uiState.recentNotesFull
+            subtitle = "${notesList.size} ${if (notesList.size == 1) "Note" else "Notes"}"
+            preselectNb = ""
+            emptyIcon = Icons.Rounded.Schedule
+            emptyTitle = "No recent notes yet"
+            emptySub = "Notes you create or edit will appear here."
+        }
+        NotesSubRoute.Tags -> {
+            title = "Tags"
+            notesList = emptyList()
+            subtitle = "${uiState.tagCounts.size} ${if (uiState.tagCounts.size == 1) "Tag" else "Tags"}"
+            preselectNb = ""
+            emptyIcon = Icons.Rounded.Sell
+            emptyTitle = "No tags yet"
+            emptySub = "Add a tag to any note to organize by topic."
+        }
+        is NotesSubRoute.TagNotes -> {
+            title = subRoute.tag
+            notesList = uiState.allDisplayNotes.filter { it.note.tag.equals(subRoute.tag, ignoreCase = true) }
+            subtitle = "${notesList.size} ${if (notesList.size == 1) "Note" else "Notes"}"
+            preselectNb = ""
+            emptyIcon = Icons.Rounded.Sell
+            emptyTitle = "No notes tagged \"${subRoute.tag}\""
+            emptySub = "Assign this tag in the note editor to see notes here."
+        }
+    }
+
+    // No top back button per spec; system back gesture returns.
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            state = subListState,
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = contentPadding.calculateTopPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 140.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (!selectionMode) {
+                item(key = "sub_header", contentType = "header") {
+                    val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
+                    SwayTopHeader(
+                        onProfileClick = onProfileClick,
+                        firstActionIcon = Icons.Rounded.Search,
+                        firstActionDescription = stringResource(R.string.cd_search),
+                        onFirstActionClick = { onSearchClick(searchOrigin.value) },
+                        firstActionTag = "notes_sub_search_button",
+                        onFirstActionOrigin = { searchOrigin.value = it },
+                        secondActionIcon = Icons.Rounded.MoreHoriz,
+                        secondActionDescription = stringResource(R.string.cd_more_options),
+                        onSecondActionClick = onMoreClick,
+                        secondActionTag = "notes_sub_more_button",
+                    )
+                }
+            } else {
+                item(key = "sub_sel_spacer") {
+                    Spacer(modifier = Modifier.height(60.dp))
+                }
+            }
+
+            item(key = "sub_title", contentType = "title") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(text = title, style = SwayTextStyles.headlineLg, color = colors.onSurface)
+                    Text(text = subtitle, style = SwayTextStyles.bodySm, color = colors.onSurfaceMuted)
+                }
+            }
+
+            if (subRoute == NotesSubRoute.Tags) {
+                if (uiState.tagCounts.isEmpty()) {
+                    item(key = "tags_empty", contentType = "empty_card") {
+                        SwayEmptyCard(icon = emptyIcon, title = emptyTitle, subtitle = emptySub)
+                    }
+                } else {
+                    item(key = "tags_list_card", contentType = "tags_list") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(colors.surfaceCard)
+                                .border(
+                                    width = if (colors.isDark) 1.dp else 0.dp,
+                                    color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                                    shape = RoundedCornerShape(24.dp),
+                                ),
+                        ) {
+                            uiState.tagCounts.forEachIndexed { idx, tc ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) {
+                                            haptics.soft()
+                                            onOpenSubRoute(NotesSubRoute.TagNotes(tc.tag))
+                                        }
+                                        .heightIn(min = 54.dp)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sell,
+                                            contentDescription = null,
+                                            tint = colors.accentBlue,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(tc.tag, style = SwayTextStyles.labelLg, color = colors.onSurface)
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            tc.count.toString(),
+                                            style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.onSurfaceMuted,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = colors.onSurfaceMuted,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                if (idx < uiState.tagCounts.lastIndex) {
+                                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (notesList.isEmpty()) {
+                item(key = "sub_empty", contentType = "empty_card") {
+                    SwayEmptyCard(
+                        icon = emptyIcon,
+                        title = emptyTitle,
+                        subtitle = emptySub,
+                        actionLabel = "New Note",
+                        onActionClick = { onAddNote(preselectNb) },
+                    )
+                }
+            } else {
+                val pinnedSubNotes = notesList.filter { it.note.isPinned }
+                val unpinnedSubNotes = notesList.filter { !it.note.isPinned }
+                if (pinnedSubNotes.isNotEmpty()) {
+                    item(key = "sub_pinned_heading", contentType = "section_header") {
+                        Text(
+                            text = "Pinned",
+                            style = SwayTextStyles.titleMd,
+                            color = colors.onSurface,
+                        )
+                    }
+                    items(
+                        items = pinnedSubNotes,
+                        key = { "sub_pinned_note_${it.note.id}" },
+                        contentType = { "note_card" },
+                    ) { item ->
+                        val isSelected = item.note.id in selectedNoteIds
+                        NoteCard(
+                            item = item,
+                            onClick = {
+                                if (selectionMode) onToggleSelect(item.note.id) else onNoteClick(item.note)
+                            },
+                            onLongClick = { bounds ->
+                                if (selectionMode) onToggleSelect(item.note.id) else openNoteMenu(item, bounds)
+                            },
+                            selectionMode = selectionMode,
+                            isSelected = isSelected,
+                            modifier = Modifier.animateItem(
+                                placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                            ),
+                        )
+                    }
+                }
+                items(
+                    items = unpinnedSubNotes,
+                    key = { "sub_note_${it.note.id}" },
+                    contentType = { "note_card" },
+                ) { item ->
+                    val isSelected = item.note.id in selectedNoteIds
+                    NoteCard(
+                        item = item,
+                        onClick = {
+                            if (selectionMode) onToggleSelect(item.note.id) else onNoteClick(item.note)
+                        },
+                        onLongClick = { bounds ->
+                            if (selectionMode) onToggleSelect(item.note.id) else openNoteMenu(item, bounds)
+                        },
+                        selectionMode = selectionMode,
+                        isSelected = isSelected,
+                        modifier = Modifier.animateItem(
+                            placementSpec = SwayMotion.listPlacementSpec(SwayTheme.reduceMotion),
+                        ),
+                    )
+                }
             }
         }
     }
@@ -466,32 +835,13 @@ private fun BrowseTile(
     icon: ImageVector,
     bg: Color,
     tint: Color,
-    selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val borderMod = if (selected) {
-        Modifier.drawWithCache {
-            val strokePx = 2.dp.toPx()
-            val half = strokePx / 2f
-            val corner = CornerRadius(16.dp.toPx(), 16.dp.toPx())
-            val stroke = Stroke(width = strokePx)
-            onDrawBehind {
-                drawRoundRect(
-                    brush = colors.brandGradient,
-                    topLeft = Offset(half, half),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = stroke,
-                )
-            }
-        }
-    } else {
-        Modifier
-    }
 
     Column(
         modifier = modifier
@@ -501,8 +851,11 @@ private fun BrowseTile(
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
-                role = Role.Tab,
-                onClick = onClick,
+                role = Role.Button,
+                onClick = {
+                    haptics.soft()
+                    onClick()
+                },
             )
             .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -514,8 +867,7 @@ private fun BrowseTile(
                 .widthIn(max = 72.dp)
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(bg)
-                .then(borderMod),
+                .background(bg),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -528,17 +880,23 @@ private fun BrowseTile(
         Text(
             text = label,
             style = SwayTextStyles.labelMd,
-            color = if (selected) colors.primary else colors.onSurface,
+            color = colors.onSurface,
             maxLines = 1,
             softWrap = false,
         )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NoteCard(
     item: DisplayNoteItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: ((Rect) -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    isPreview: Boolean = false,
 ) {
     val note = item.note
     val colors = SwayTheme.colors
@@ -546,21 +904,37 @@ private fun NoteCard(
     val dateBadgeColor = colors.accentForKey(note.colorKey)
     val dateBadgeInk = colors.onAccentForKey(note.colorKey)
     val tagBadgeColor = if (note.colorKey == "yellow") colors.accentOrange else colors.accentPink
+    val priorityColor = item.priorityColorHex?.let { parseCustomColor(it) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    var coordsRef by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
+            .then(if (isPreview) Modifier else Modifier.onGloballyPositioned { coordsRef = it })
             .testTag("note_card_${note.id}")
             .fillMaxWidth()
-            .swayPressScale(pressed)
+            .swayPressScale(pressed && !isPreview)
             .clip(RoundedCornerShape(24.dp))
             .background(cardBg)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
+            .swaySelectableCardBorder(selected = isSelected && !isPreview, accentColor = colors.pinIconColor)
+            .then(
+                if (isPreview) {
+                    Modifier
+                } else {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = androidx.compose.material3.ripple(bounded = true),
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick?.let { cb ->
+                            {
+                                val rect = coordsRef?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
+                                cb(rect)
+                            }
+                        },
+                    )
+                },
             )
             .padding(16.dp),
     ) {
@@ -571,19 +945,31 @@ private fun NoteCard(
                 .offset(x = 12.dp, y = 14.dp),
         )
         Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = note.title,
-                style = SwayTextStyles.titleMd,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = note.title,
+                    style = SwayTextStyles.titleMd,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selectionMode && !isPreview) {
+                    SwaySelectionCheckBadge(selected = isSelected)
+                } else if (note.isPinned) {
+                    SwayPinBadge()
+                }
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = note.body.ifBlank { "Tap to add details…" },
                 style = SwayTextStyles.bodySm,
                 color = colors.onSurfaceMuted,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(14.dp))
@@ -604,74 +990,14 @@ private fun NoteCard(
                         leadingIcon = Icons.Rounded.TrackChanges,
                     )
                 }
+                if (note.priority.isNotBlank() && priorityColor != null) {
+                    SwayBadge(
+                        text = note.priority,
+                        backgroundColor = priorityColor,
+                        contentColor = contrastInkFor(priorityColor),
+                    )
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun PinnedNoteCard(
-    note: NoteEntity,
-    isAlt: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = SwayTheme.colors
-    val cardBg = if (colors.isDark) {
-        if (isAlt) colors.cardBlue else colors.cardLavender
-    } else {
-        colors.surfaceCard
-    }
-    val pinBg = if (colors.isDark) colors.surfaceRaised else if (isAlt) colors.cardYellow else colors.cardLavender
-    val pinTint = if (isAlt) colors.accentOrange else colors.brandPurple
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-
-    Column(
-        modifier = modifier
-            .swayPressScale(pressed)
-            .clip(RoundedCornerShape(24.dp))
-            .background(cardBg)
-            .border(
-                width = if (colors.isDark) 1.dp else 0.dp,
-                color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
-                shape = RoundedCornerShape(24.dp),
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(16.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(pinBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PushPin,
-                contentDescription = null,
-                tint = pinTint,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = note.title,
-            style = SwayTextStyles.titleMd,
-            color = colors.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = note.notebook.ifBlank { "Note" },
-            style = SwayTextStyles.bodySm,
-            color = colors.onSurfaceMuted,
-            maxLines = 1,
-        )
     }
 }

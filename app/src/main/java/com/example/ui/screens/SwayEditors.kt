@@ -992,7 +992,7 @@ fun TaskEditorScreen(
     imeVisible: Boolean,
     onAddCustomOption: (CustomOptionCategory, name: String, colorHex: String) -> Unit,
     onDeleteCustomStatus: (CustomOptionEntity) -> Unit,
-    onRequestNotificationPermission: () -> Unit,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
     onValidationError: (String) -> Unit = {},
     onSave: (TaskEntity) -> Unit,
     onDelete: (TaskEntity) -> Unit,
@@ -1148,10 +1148,18 @@ fun TaskEditorScreen(
             initialOffsetMinutes = reminderOffset,
             isOffsetPast = { offset -> SwayReminderMath.isPast(dueDateMillis!!, dueTimeMinutes!!, offset) },
             onConfirm = { chosenOffset ->
-                if (reminderOffset == null) onRequestNotificationPermission()
-                reminderOffset = chosenOffset
-                reminderHint = null
                 showCustomReminderDialog = false
+                if (reminderOffset == null) {
+                    onRequestNotificationPermission { granted ->
+                        if (granted) {
+                            reminderOffset = chosenOffset
+                            reminderHint = null
+                        }
+                    }
+                } else {
+                    reminderOffset = chosenOffset
+                    reminderHint = null
+                }
             },
             onDismiss = { showCustomReminderDialog = false },
         )
@@ -1309,8 +1317,14 @@ fun TaskEditorScreen(
                         onValidationError("Set date and time first.")
                     } else if (SwayReminderMath.isPast(dueDateMillis!!, dueTimeMinutes!!, chosen)) {
                         reminderHint = "That reminder time has already passed."
+                    } else if (reminderOffset == null) {
+                        onRequestNotificationPermission { granted ->
+                            if (granted) {
+                                reminderOffset = chosen
+                                reminderHint = null
+                            }
+                        }
                     } else {
-                        if (reminderOffset == null) onRequestNotificationPermission()
                         reminderOffset = chosen
                         reminderHint = null
                     }
@@ -1352,7 +1366,7 @@ fun EventEditorScreen(
     isNew: Boolean,
     contentPadding: PaddingValues,
     imeVisible: Boolean,
-    onRequestNotificationPermission: () -> Unit,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
     onSave: (EventEntity) -> Unit,
     onDelete: (EventEntity) -> Unit,
     onBack: () -> Unit,
@@ -1451,10 +1465,18 @@ fun EventEditorScreen(
             initialOffsetMinutes = reminderOffset,
             isOffsetPast = { offset -> SwayReminderMath.isPast(dateMillis, startMin, offset) },
             onConfirm = { chosenOffset ->
-                if (reminderOffset == null) onRequestNotificationPermission()
-                reminderOffset = chosenOffset
-                reminderHint = null
                 showCustomReminderDialog = false
+                if (reminderOffset == null) {
+                    onRequestNotificationPermission { granted ->
+                        if (granted) {
+                            reminderOffset = chosenOffset
+                            reminderHint = null
+                        }
+                    }
+                } else {
+                    reminderOffset = chosenOffset
+                    reminderHint = null
+                }
             },
             onDismiss = { showCustomReminderDialog = false },
         )
@@ -1571,8 +1593,14 @@ fun EventEditorScreen(
                         reminderHint = null
                     } else if (SwayReminderMath.isPast(dateMillis, startMin, chosen)) {
                         reminderHint = "That reminder time has already passed."
+                    } else if (reminderOffset == null) {
+                        onRequestNotificationPermission { granted ->
+                            if (granted) {
+                                reminderOffset = chosen
+                                reminderHint = null
+                            }
+                        }
                     } else {
-                        if (reminderOffset == null) onRequestNotificationPermission()
                         reminderOffset = chosen
                         reminderHint = null
                     }
@@ -1605,7 +1633,7 @@ fun GoalEditorScreen(
     contentPadding: PaddingValues,
     imeVisible: Boolean,
     onAddCustomOption: (CustomOptionCategory, name: String, colorHex: String) -> Unit,
-    onRequestNotificationPermission: () -> Unit,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
     onValidationError: (String) -> Unit = {},
     onSave: (GoalEntity, List<GoalMilestoneEntity>?) -> Unit,
     onDelete: (GoalEntity) -> Unit,
@@ -1819,12 +1847,22 @@ fun GoalEditorScreen(
                 ) == null
             },
             onConfirm = { timeMin, daysMask ->
-                if (!reminderEnabled) onRequestNotificationPermission()
-                reminderEnabled = true
-                reminderTimeMin = timeMin
-                activeDaysMask = daysMask
-                goalReminderHint = null
                 showCustomReminderDialog = false
+                if (!reminderEnabled) {
+                    onRequestNotificationPermission { granted ->
+                        if (granted) {
+                            reminderEnabled = true
+                            reminderTimeMin = timeMin
+                            activeDaysMask = daysMask
+                            goalReminderHint = null
+                        }
+                    }
+                } else {
+                    reminderEnabled = true
+                    reminderTimeMin = timeMin
+                    activeDaysMask = daysMask
+                    goalReminderHint = null
+                }
             },
             onDismiss = { showCustomReminderDialog = false },
         )
@@ -2205,8 +2243,15 @@ fun GoalEditorScreen(
                         )
                         if (nextTrigger == null) {
                             goalReminderHint = "That reminder time has already passed for the selected days."
+                        } else if (!reminderEnabled) {
+                            onRequestNotificationPermission { granted ->
+                                if (granted) {
+                                    reminderEnabled = true
+                                    reminderTimeMin = chosenMin
+                                    goalReminderHint = null
+                                }
+                            }
                         } else {
-                            if (!reminderEnabled) onRequestNotificationPermission()
                             reminderEnabled = true
                             reminderTimeMin = chosenMin
                             goalReminderHint = null

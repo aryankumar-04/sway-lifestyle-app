@@ -126,6 +126,8 @@ data class UserSettings(
     val sortGoals: SortOrder = SortOrder.NEWEST,
     val sortCalendar: SortOrder = SortOrder.NEWEST,
     val exactAlarmExplainedOnce: Boolean = false,
+    val notificationsPermissionAskedOnce: Boolean = false,
+    val permissionFlowDone: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val persistedAchievements: PersistedAchievements = PersistedAchievements(),
     val quoteDeck: QuoteDeckState = QuoteDeckState(),
@@ -171,6 +173,8 @@ class SwayPreferences(private val context: Context) {
 
         // Exact alarm explanation shown once
         val EXACT_ALARM_EXPLAINED = booleanPreferencesKey("exact_alarm_explained_once")
+        val NOTIF_PERM_ASKED_ONCE = booleanPreferencesKey("notif_perm_asked_once")
+        val PERMISSION_FLOW_DONE = booleanPreferencesKey("permission_flow_done")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
 
         // Persistent unlocked achievement flags
@@ -209,6 +213,8 @@ class SwayPreferences(private val context: Context) {
             sortGoals = SortOrder.fromKey(prefs[Keys.SORT_GOALS]),
             sortCalendar = SortOrder.fromKey(prefs[Keys.SORT_CALENDAR]),
             exactAlarmExplainedOnce = prefs[Keys.EXACT_ALARM_EXPLAINED] ?: false,
+            notificationsPermissionAskedOnce = prefs[Keys.NOTIF_PERM_ASKED_ONCE] ?: false,
+            permissionFlowDone = prefs[Keys.PERMISSION_FLOW_DONE] ?: false,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             persistedAchievements = PersistedAchievements(
                 earlyBirdUnlocked = prefs[Keys.ACH_EARLY_BIRD] ?: false,
@@ -298,6 +304,14 @@ class SwayPreferences(private val context: Context) {
 
     suspend fun markExactAlarmExplained() {
         context.swayDataStore.edit { prefs -> prefs[Keys.EXACT_ALARM_EXPLAINED] = true }
+    }
+
+    suspend fun markNotificationsPermissionAsked() {
+        context.swayDataStore.edit { prefs -> prefs[Keys.NOTIF_PERM_ASKED_ONCE] = true }
+    }
+
+    suspend fun markPermissionFlowDone() {
+        context.swayDataStore.edit { prefs -> prefs[Keys.PERMISSION_FLOW_DONE] = true }
     }
 
     suspend fun updateHapticsEnabled(enabled: Boolean) {

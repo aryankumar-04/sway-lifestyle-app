@@ -1,10 +1,14 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -209,11 +213,132 @@ fun SwayApp(
         SideEffect { onFirstContentReady() }
     }
 
+    var inFirstTimePermissionFlow by rememberSaveable { mutableStateOf(false) }
+    var showOnboardingExactAlarmDialog by rememberSaveable { mutableStateOf(false) }
+    var awaitingOnboardingExactAlarmReturn by rememberSaveable { mutableStateOf(false) }
+    var showNotifSettingsDialog by remember { mutableStateOf(false) }
+    var awaitingNotifSettingsReturn by remember { mutableStateOf(false) }
+    var showReminderExactAlarmDialog by remember { mutableStateOf(false) }
+    var awaitingReminderExactAlarmReturn by remember { mutableStateOf(false) }
+    var exactAlarmAskedThisOverlay by remember { mutableStateOf(false) }
+    var pendingNotificationCallback by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var lastNotifGranted by remember { mutableStateOf(SwayAlarmScheduler.hasNotificationPermission(context)) }
+    var lastExactGranted by remember { mutableStateOf(SwayAlarmScheduler.canScheduleExactAlarms(context)) }
+
+    val openNotificationSettings: () -> Unit = remember(context) {
+        {
+            val launched = runCatching {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    }
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                }
+                context.startActivity(intent)
+            }.isSuccess
+            if (!launched) {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    val openExactAlarmSettings: () -> Unit = remember(context) {
+        {
+            val launched = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    },
+                )
+            }.isSuccess
+            if (!launched) {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    val finishFirstTimePermissionFlow: () -> Unit = remember(viewModel) {
+        {
+            showOnboardingExactAlarmDialog = false
+            awaitingOnboardingExactAlarmReturn = false
+            inFirstTimePermissionFlow = false
+            viewModel.markPermissionFlowDone()
+        }
+    }
+
+    val advanceFirstTimePermissionFlowToExactAlarm: () -> Unit = remember(context, finishFirstTimePermissionFlow) {
+        {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !SwayAlarmScheduler.canScheduleExactAlarms(context)
+            ) {
+                showOnboardingExactAlarmDialog = true
+            } else {
+                finishFirstTimePermissionFlow()
+            }
+        }
+    }
+
+    val maybePromptExactAlarmForReminder: () -> Unit = remember(context) {
+        {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !SwayAlarmScheduler.canScheduleExactAlarms(context) &&
+                !exactAlarmAskedThisOverlay
+            ) {
+                exactAlarmAskedThisOverlay = true
+                showReminderExactAlarmDialog = true
+            }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, viewModel) {
+    DisposableEffect(lifecycleOwner, viewModel, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshTodayIfNeeded()
+                val nowNotif = SwayAlarmScheduler.hasNotificationPermission(context)
+                val nowExact = SwayAlarmScheduler.canScheduleExactAlarms(context)
+                if ((!lastNotifGranted && nowNotif) || (!lastExactGranted && nowExact)) {
+                    viewModel.rescheduleAllReminders()
+                }
+                lastNotifGranted = nowNotif
+                lastExactGranted = nowExact
+
+                if (awaitingOnboardingExactAlarmReturn) {
+                    finishFirstTimePermissionFlow()
+                }
+                if (awaitingNotifSettingsReturn) {
+                    awaitingNotifSettingsReturn = false
+                    val cb = pendingNotificationCallback
+                    pendingNotificationCallback = null
+                    if (nowNotif) {
+                        cb?.invoke(true)
+                        if (cb != null) maybePromptExactAlarmForReminder()
+                    } else {
+                        if (cb != null) viewModel.showMessage("Notifications are off. Reminder kept Off.")
+                        cb?.invoke(false)
+                    }
+                }
+                if (awaitingReminderExactAlarmReturn) {
+                    awaitingReminderExactAlarmReturn = false
+                    if (!nowExact) {
+                        viewModel.showMessage("Exact alarms are off; reminders may be late.")
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -227,16 +352,82 @@ fun SwayApp(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (!granted) {
-            viewModel.showMessage("Notifications are disabled; reminders won't alert")
+        lastNotifGranted = granted
+        if (granted) {
+            viewModel.rescheduleAllReminders()
+        }
+        if (inFirstTimePermissionFlow) {
+            advanceFirstTimePermissionFlowToExactAlarm()
+        } else {
+            val cb = pendingNotificationCallback
+            pendingNotificationCallback = null
+            if (granted) {
+                cb?.invoke(true)
+                if (cb != null) maybePromptExactAlarmForReminder()
+            } else {
+                viewModel.showMessage(
+                    if (cb != null) "Notifications are off. Reminder kept Off."
+                    else "Notifications are off; reminders won't alert.",
+                )
+                cb?.invoke(false)
+            }
         }
     }
-    val requestNotificationPermission: () -> Unit = remember(context, notificationPermissionLauncher) {
-        {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                !SwayAlarmScheduler.hasNotificationPermission(context)
+
+    val requestNotificationPermission: ((Boolean) -> Unit) -> Unit = remember(
+        context,
+        notificationPermissionLauncher,
+        chromeState.settings.notificationsPermissionAskedOnce,
+        viewModel,
+    ) {
+        { onResult ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                SwayAlarmScheduler.hasNotificationPermission(context)
             ) {
+                onResult(true)
+                maybePromptExactAlarmForReminder()
+            } else {
+                val activity = context.findActivity()
+                val canShowRationale = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+                val permanentlyDenied = chromeState.settings.notificationsPermissionAskedOnce && !canShowRationale
+                if (permanentlyDenied) {
+                    pendingNotificationCallback = onResult
+                    showNotifSettingsDialog = true
+                } else {
+                    pendingNotificationCallback = onResult
+                    viewModel.markNotificationsPermissionAsked()
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
+
+    val startFirstTimeOnboarding: (String) -> Unit = remember(
+        context,
+        notificationPermissionLauncher,
+        viewModel,
+        advanceFirstTimePermissionFlowToExactAlarm,
+    ) {
+        { name ->
+            val needNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !SwayAlarmScheduler.hasNotificationPermission(context)
+            val needExact = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !SwayAlarmScheduler.canScheduleExactAlarms(context)
+            if (needNotif) {
+                inFirstTimePermissionFlow = true
+                viewModel.markNotificationsPermissionAsked()
+                viewModel.completeOnboarding(name)
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else if (needExact) {
+                inFirstTimePermissionFlow = true
+                viewModel.completeOnboarding(name)
+                advanceFirstTimePermissionFlowToExactAlarm()
+            } else {
+                viewModel.markPermissionFlowDone()
+                viewModel.completeOnboarding(name)
             }
         }
     }
@@ -363,6 +554,9 @@ fun SwayApp(
 
         val selectedTab = SwayTab.entries[pagerState.targetPage]
         var activeOverlay by remember { mutableStateOf<ActiveOverlay?>(null) }
+        LaunchedEffect(activeOverlay) {
+            exactAlarmAskedThisOverlay = false
+        }
         var activeSheetName by rememberSaveable { mutableStateOf<String?>(null) }
         val activeSheet = remember(activeSheetName) {
             activeSheetName?.let { name -> ActiveSheet.entries.firstOrNull { it.name == name } }
@@ -863,14 +1057,15 @@ fun SwayApp(
             )
         }
 
-        if (showExactAlarmDialog) {
+        if (showOnboardingExactAlarmDialog) {
             AlertDialog(
-                onDismissRequest = viewModel::dismissExactAlarmDialog,
+                onDismissRequest = finishFirstTimePermissionFlow,
+                shape = RoundedCornerShape(24.dp),
                 containerColor = colors.surfaceRaised,
-                title = { Text("Exact alarm permission", style = SwayTextStyles.titleLg, color = colors.onSurface) },
+                title = { Text("Alarms & reminders", style = SwayTextStyles.titleLg, color = colors.onSurface) },
                 text = {
                     Text(
-                        "Exact alarms are turned off for Sway. Reminders will still work using approximate timing unless you enable Alarms & reminders in system settings.",
+                        "Allow Alarms & reminders so Sway can trigger your reminders on time.",
                         style = SwayTextStyles.bodyMd,
                         color = colors.onSurfaceMuted,
                     )
@@ -878,23 +1073,97 @@ fun SwayApp(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            viewModel.dismissExactAlarmDialog()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                            data = Uri.parse("package:${context.packageName}")
-                                        },
-                                    )
-                                }
-                            }
+                            showOnboardingExactAlarmDialog = false
+                            awaitingOnboardingExactAlarmReturn = true
+                            openExactAlarmSettings()
                         },
-                    ) { Text("Open Settings", color = colors.primary, fontWeight = FontWeight.SemiBold) }
+                    ) { Text("Allow", color = colors.primary, fontWeight = FontWeight.SemiBold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = viewModel::dismissExactAlarmDialog) {
-                        Text("Use approximate", color = colors.onSurfaceMuted)
+                    TextButton(onClick = finishFirstTimePermissionFlow) {
+                        Text("Not now", color = colors.onSurfaceMuted)
                     }
+                },
+            )
+        }
+
+        if (showNotifSettingsDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showNotifSettingsDialog = false
+                    val cb = pendingNotificationCallback
+                    pendingNotificationCallback = null
+                    if (cb != null) viewModel.showMessage("Notifications are off. Reminder kept Off.")
+                    cb?.invoke(false)
+                },
+                shape = RoundedCornerShape(24.dp),
+                containerColor = colors.surfaceRaised,
+                title = { Text("Notifications are off", style = SwayTextStyles.titleLg, color = colors.onSurface) },
+                text = {
+                    Text(
+                        "Enable notifications in Settings to get reminders from Sway.",
+                        style = SwayTextStyles.bodyMd,
+                        color = colors.onSurfaceMuted,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showNotifSettingsDialog = false
+                            awaitingNotifSettingsReturn = true
+                            openNotificationSettings()
+                        },
+                    ) { Text("Open settings", color = colors.primary, fontWeight = FontWeight.SemiBold) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showNotifSettingsDialog = false
+                            val cb = pendingNotificationCallback
+                            pendingNotificationCallback = null
+                            if (cb != null) viewModel.showMessage("Notifications are off. Reminder kept Off.")
+                            cb?.invoke(false)
+                        },
+                    ) { Text("Not now", color = colors.onSurfaceMuted) }
+                },
+            )
+        }
+
+        if (showReminderExactAlarmDialog || showExactAlarmDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showReminderExactAlarmDialog = false
+                    viewModel.dismissExactAlarmDialog()
+                    viewModel.showMessage("Exact alarms are off; reminders may be late.")
+                },
+                shape = RoundedCornerShape(24.dp),
+                containerColor = colors.surfaceRaised,
+                title = { Text("Alarms & reminders", style = SwayTextStyles.titleLg, color = colors.onSurface) },
+                text = {
+                    Text(
+                        "Allow Alarms & reminders in Settings so your reminders arrive on time.",
+                        style = SwayTextStyles.bodyMd,
+                        color = colors.onSurfaceMuted,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showReminderExactAlarmDialog = false
+                            viewModel.dismissExactAlarmDialog()
+                            awaitingReminderExactAlarmReturn = true
+                            openExactAlarmSettings()
+                        },
+                    ) { Text("Open settings", color = colors.primary, fontWeight = FontWeight.SemiBold) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showReminderExactAlarmDialog = false
+                            viewModel.dismissExactAlarmDialog()
+                            viewModel.showMessage("Exact alarms are off; reminders may be late.")
+                        },
+                    ) { Text("Not now", color = colors.onSurfaceMuted) }
                 },
             )
         }
@@ -942,11 +1211,11 @@ fun SwayApp(
                                 )
                             }
                         }
-                    } else if (!chromeState.settings.hasCompletedOnboarding || !createReadyForHome) {
+                    } else if (!chromeState.settings.hasCompletedOnboarding || !createReadyForHome || inFirstTimePermissionFlow) {
                         OnboardingScreen(
                             systemBarsPadding = systemBarsPadding,
                             imeVisible = imeVisible,
-                            onComplete = viewModel::completeOnboarding,
+                            onComplete = startFirstTimeOnboarding,
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -1626,8 +1895,9 @@ fun SwayApp(
                         goals = goalsState.allGoalSummaries.map { it.goal },
                         history = goalsState.focusHistory,
                         onStartTimer = { mins, goalId ->
-                            requestNotificationPermission()
-                            viewModel.startFocusTimer(mins, goalId)
+                            requestNotificationPermission { _ ->
+                                viewModel.startFocusTimer(mins, goalId)
+                            }
                         },
                         onPauseTimer = viewModel::pauseFocusTimer,
                         onResumeTimer = viewModel::resumeFocusTimer,
@@ -1642,4 +1912,10 @@ fun SwayApp(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

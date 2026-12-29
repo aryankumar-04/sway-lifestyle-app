@@ -410,9 +410,9 @@ class SwayV11UnitTest {
             .build()
         factory.create(config).writableDatabase.close()
 
-        // Open with Room v2 applying real MIGRATION_1_2 (NO destructive fallback!).
+        // Open with Room v3 applying real MIGRATION_1_2 + MIGRATION_2_3 (NO destructive fallback!).
         val migratedDb = Room.databaseBuilder(context, SwayDatabase::class.java, dbName)
-            .addMigrations(SwayDatabase.MIGRATION_1_2)
+            .addMigrations(SwayDatabase.MIGRATION_1_2, SwayDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 

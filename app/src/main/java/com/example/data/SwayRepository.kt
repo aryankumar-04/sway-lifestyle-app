@@ -277,6 +277,14 @@ class SwayRepository(
         preferences.markExactAlarmExplained()
     }
 
+    suspend fun markNotificationsPermissionAsked() = withContext(Dispatchers.IO) {
+        preferences.markNotificationsPermissionAsked()
+    }
+
+    suspend fun markPermissionFlowDone() = withContext(Dispatchers.IO) {
+        preferences.markPermissionFlowDone()
+    }
+
     suspend fun saveUnlockedAchievements(achievements: PersistedAchievements) = withContext(Dispatchers.IO) {
         preferences.saveUnlockedAchievements(achievements)
     }

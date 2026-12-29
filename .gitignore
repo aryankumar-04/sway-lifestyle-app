@@ -18,3 +18,13 @@ local.properties
 debug.keystore
 .android-preview/
 /dist/
+*.jks
+*.keystore
+google-services.json
+*.apk
+*.aab
+*.pem
+*.p12
+*.key
+.env.*
+!.env.example

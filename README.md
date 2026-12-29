@@ -48,15 +48,15 @@
 
 **Sway** brings your daily notes, habits and goals, to-do lists, and schedule together in one calm, fast Android app. Everything lives directly on your phone — there are no accounts, no sign-in walls, no cloud sync delays, and no internet permission required.
 
-On first launch, Sway welcomes you with an optional name prompt and seeds a small set of starter items so you can explore every screen right away. Whenever you are ready, you can clear the sample items from the Profile & Settings sheet while keeping everything you created yourself.
+On first launch, Sway welcomes you with a name setup and an optional one-time prompt for local reminder permissions (Notifications on Android 13+, Alarms & reminders on Android 12+). Everything stays on your device — there is no cloud account or internet access required.
 
 ### For Developers
 
 Sway is a single-module native Android project (`com.aistudio.sway.kvrxqp`) written entirely in Kotlin using Jetpack Compose and Material 3. It follows a unidirectional MVVM architecture with:
 
-- **Zero network permissions:** `AndroidManifest.xml` declares no permissions at all; all data is stored locally in Room SQLite (`sway_offline.db`) and DataStore Preferences (`sway_settings`).
+- **Zero network permissions:** `AndroidManifest.xml` declares no `INTERNET` permission — only `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, and `RECEIVE_BOOT_COMPLETED` for local offline reminders, the focus timer notification, and rescheduling after reboot or permission changes. All data is stored locally in Room SQLite (`sway_offline.db`) and DataStore Preferences (`sway_settings`).
 - **State-driven navigation:** Five top-level tabs (`Create`, `Notes`, `Goals`, `Tasks`, `Calendar`) and full-screen editors/overlays are driven by Compose state and `BackHandler` inside `SwayApp.kt`.
-- **Thoughtful mobile polish:** Edge-to-edge layout with `adjustResize` keyboard handling, `Inter` variable font, light/dark/system theme switching, animated Android 12+ splash screen (`core-splashscreen`), GPU-friendly floating bottom nav pill animations, reduced shadows on low-RAM devices, system remove-animations awareness, and a Baseline Profile.
+- **Thoughtful mobile polish:** Edge-to-edge layout with `adjustResize` keyboard handling, `Inter` variable font, light/dark (Charcoal)/system theme switching, optional haptics, animated Android 12+ splash screen (`core-splashscreen`), GPU-friendly floating bottom nav pill animations, reduced shadows on low-RAM devices, system remove-animations awareness, and a Baseline Profile.
 
 ---
 
@@ -67,9 +67,10 @@ Sway is a single-module native Android project (`com.aistudio.sway.kvrxqp`) writ
 - **Personalized dashboard** showing a greeting with your display name, today's date, quick access to Search, and Profile & Settings.
 - **Hero creation tiles** for jumping straight into a new **Note** or **Task**.
 - **Profile Setup progress card** tracking 5 onboarding milestones: setting your name, writing a note, completing a task, adding a goal, and scheduling an event.
-- **Quick Actions strip** to launch a new Notebook or Event *(Camera and Audio tiles currently show a "Coming soon" notice, as does the Notifications bell)*.
+- **Quick Actions strip** to launch a new Notebook or Event *(Camera and Audio tiles currently show a "Coming soon" notice)*.
+- **Notifications bell** opening the **Upcoming Reminders** view to inspect or turn off scheduled task, event, and goal reminders.
 - **Quick Idea capture box** for zero-latency ideas (up to 200 characters) saved directly into your `Ideas` notebook with the `Quick Idea` tag.
-- **Recent Activity feed** (latest 3 items with a **See All** view), **2×2 Note Templates** (`Meeting Notes`, `Study Plan`, `Daily Journal`, `To-Do List`), and a **Daily Tip** card rotating through 4 tips.
+- **Recent Activity feed** (latest 3 items with a **See All** view), **2×2 Note Templates** (`Meeting Notes`, `Study Plan`, `Daily Journal`, `To-Do List`), and a **Daily Quote** card shuffling through curated quotes.
 - **Double-tap shortcut:** tapping the already-active `Create` tab opens the **Quick Create** sheet (`Note`, `Task`, `Event`, `Goal`).
 
 ### 📝 Notes
@@ -77,14 +78,14 @@ Sway is a single-module native Android project (`com.aistudio.sway.kvrxqp`) writ
 - **Daily Notes & Pinned grid** with 4 color-tinted card themes (`lavender`, `blue`, `pink`, `yellow`), date badges, tags, and subtle vector watermarks.
 - **Notebooks summary** with item counts for `Personal`, `College`, `Work`, `Ideas`, and any custom notebook you create.
 - **Recently Edited list** showing the 3 most recently updated notes with relative timestamps.
-- **Full Note Editor** supporting titles (up to 100 chars), auto-growing multiline bodies (up to 4,000 chars) with cursor `BringIntoView`, notebook chips, tags (up to 32 chars), card color selection, **Pin** and **Shortcut** toggles, delete with **Undo** snackbar, and a top-bar **Save** action when the keyboard is open.
+- **Full Note Editor** supporting titles (up to 100 chars), auto-growing multiline bodies (up to 4,000 chars) with cursor `BringIntoView`, notebook chips, tags (up to 32 chars), preset or **custom card colors**, **Pin** and **Shortcut** toggles, delete with **Undo** snackbar, and a top-bar **Save** action when the keyboard is open.
 
 ### 🎯 Goals
 - **Period filter pills** for `Weekly`, `Daily`, and `Monthly` views.
 - **Period Goal summary card** with a striped gradient progress bar (`Task X/Y`).
 - **Daily Activity card** displaying a segmented day-bucket bar and Sunday–Saturday task counts.
-- **My Goals preview** (top 3 plus a **See All** screen with a FAB) and a **Goal Editor** with title, progress stepper, numeric target (`1–999`), 5 icon options, and 4 tint colors *(the Invite button currently shows a "Coming soon" notice)*.
-- **Focus Time card** with a vertical bar chart; tapping it opens the **Add Focus Time** sheet with `15m`, `25m`, `45m`, `60m`, `90m`, and `120m` presets.
+- **My Goals preview** (top 3 plus a **See All** screen with a FAB), a **Goal Details** screen with milestones & logs, and a **Goal Editor** with title, goal type, units, active days, repeating **Goal Reminders** (preset or custom time), numeric target, icon options, and preset or custom tint colors *(the Invite button currently shows a "Coming soon" notice)*.
+- **Focus Time card** with a vertical bar chart; tapping it opens the **Focus Time** sheet with a live countdown **Focus Timer** (with ongoing notification pause/resume/stop controls) and manual session logging presets.
 - **Current Streak card** counting consecutive days with at least one completed task, plus Sun–Sat checkmarks.
 - **Achievements row** unlocking `Early Bird` (task completed before 8 AM), `Task Master` (50 completed tasks), and `Deep Focus` (10 hours / 600 minutes logged).
 
@@ -92,19 +93,21 @@ Sway is a single-module native Android project (`com.aistudio.sway.kvrxqp`) writ
 - **Status filter pills:** `All`, `To Do`, `In Progress`, and `Done`.
 - **Completion summary card** (`X of Y done`) and a **Weekly Progress** vertical bar chart showing Sunday–Saturday completions.
 - **Grouped task lists** for `Today` (pending due today, overdue, or undated), `Upcoming` (future due dates), and `Completed` (strikethrough styling), each with 48dp touch-target checkboxes.
-- **Task Editor** with title, status selector (`To Do` / `In Progress` / `Done`), Material 3 date and time pickers respecting the device's 12h/24h setting, label chips (`High Priority`, `Medium`, `Design`, `Meeting`, `Study`, `Work`), and 4 tint colors.
+- **Task Editor** with title, status selector (`To Do` / `In Progress` / `Done` plus custom statuses), Material 3 date and time pickers respecting the device's 12h/24h setting, **Task Reminders** (preset or custom offset), label chips (`High Priority`, `Medium`, `Design`, `Meeting`, `Study`, `Work` plus custom labels), pinning, and preset or custom tint colors.
 
 ### 📅 Calendar
 - **Material 3 Date Picker** trigger plus a horizontal **10-day date strip** (`-3` to `+6` days around the selected date).
 - **Combined chronological timeline** merging scheduled Events, diagonal-striped **Break** cards, and pending Tasks (marked `Due`), formatted in your system 12h/24h preference.
 - **Day Summary card** showing counts for `Events`, `Breaks`, and `Focus` blocks.
 - **Upcoming Events list** previewing the next 6 non-break events, with **See All** jumping straight to the first upcoming day.
-- **Event Editor** with title, date picker, start/end time pickers (validating end time after start time), multiline notes (up to 1,000 chars), mutually exclusive **Focus Block** and **Mark as Break** toggles, and 4 tint colors.
+- **Event Editor** with title, date picker, start/end time pickers (validating end time after start time), multiline notes (up to 1,000 chars), mutually exclusive **Focus Block** and **Mark as Break** toggles, **Event Reminders** (preset or custom offset), and preset or custom tint colors.
 
 ### 🔍 Across the App
 - **Global Search overlay** with full-width input, trailing clear/search actions, and 300ms debounced filtering across notes (title/body/tag), tasks (title/tag), and events (title/notes).
 - **Sort options sheet** (`Newest first`, `Oldest first`, `Title A–Z`) and **Undo** snackbars on item deletion.
-- **Profile & Settings sheet** for editing your display name, switching themes (`System` / `Light` / `Dark`), and clearing sample starter data with confirmation.
+- **Permissions & Reminders:** One-time post-onboarding prompt for **Notifications** (Android 13+) and **Alarms & reminders** (Android 12+), asked again only when needed (e.g., enabling a reminder). Denied notifications keep reminders **Off** with a toast; denied exact alarms fall back to approximate timing with a notice; granting either later automatically reschedules pending reminders. All notifications use a monochrome white Sway silhouette (`ic_stat_sway`) tinted with Sway purple (`#6B4EFF`).
+- **Long-press multi-select** across notes, tasks, goals, and events for bulk delete with confirmation.
+- **Full Settings screen** for editing your profile name, bio, and cropped avatar photo (`PhotoCropEditorScreen`), switching themes (`System` / `Light` / `Dark`), configuring week start day, time format, start screen, and haptics, exporting/importing local JSON backups, or deleting all data.
 - **Floating capsule bottom navigation** with GPU alpha/scale pill transitions and contextual FAB on `Notes`, `Tasks`, and `Calendar` (automatically hidden while the keyboard is open).
 
 ---
@@ -122,14 +125,15 @@ flowchart LR
     REPO["SwayRepository<br/>(Dispatchers.IO)"]
     DB[("Room SQLite<br/>sway_offline.db")]
     PREFS[("DataStore Preferences<br/>sway_settings")]
-    SEED["SampleData<br/>(First-run starter items)"]
+    ALARM["SwayAlarmScheduler & Receivers<br/>(Local reminders & focus timer)"]
 
     UI -- "User actions" --> VM
     VM -- "Derived metrics" --> STATS
     VM -- "CRUD & settings" --> REPO
     REPO <--> DB
     REPO <--> PREFS
-    SEED -. "Seeds when empty" .-> REPO
+    VM -- "Schedule / reschedule" --> ALARM
+    ALARM -- "Boot / permission change" --> REPO
     DB -- "Reactive Flows" --> VM
     PREFS -- "Theme & profile" --> VM
     VM -- "UI State" --> UI
@@ -168,57 +172,85 @@ flowchart LR
 
 ```text
 sway-lifestyle-app/
+├── .githooks/
+│   └── pre-push                               # Git hook running secret & blocked-file checks
+├── scripts/
+│   └── check-secrets.sh                       # Pre-push secret & blocked-file scanner
 ├── docs/
 │   └── logo.png                               # App logo used in README
 ├── design/                                    # Reference HTML mockups & notes
 ├── gradle/
 │   ├── libs.versions.toml                     # Centralized dependency version catalog
 │   └── wrapper/                               # Gradle 9.3.1 wrapper
+├── AGENTS.md                                  # Contributor & agent rules (pre-push, security, build)
 ├── app/
 │   ├── build.gradle.kts                       # Module config, build types & dependencies
 │   ├── proguard-rules.pro                     # R8 keep/optimization rules
+│   ├── schemas/                               # Exported Room database schemas (v2, v3)
 │   └── src/
 │       ├── main/
-│       │   ├── AndroidManifest.xml            # App entry & no extra permissions
+│       │   ├── AndroidManifest.xml            # Offline reminder, exact alarm & boot permissions only
 │       │   ├── baseline-prof.txt              # Startup & scrolling Baseline Profile
 │       │   ├── java/com/example/
 │       │   │   ├── MainActivity.kt            # Splash screen, edge-to-edge & refresh rate setup
 │       │   │   ├── data/
+│       │   │   │   ├── AvatarImageStore.kt    # Local profile avatar file storage
+│       │   │   │   ├── DailyQuotes.kt         # Shuffle deck for daily quotes
 │       │   │   │   ├── DateUtils.kt           # Date/time formatting & 12h/24h helpers
-│       │   │   │   ├── SampleData.kt          # Starter sample items (isSample = true)
+│       │   │   │   ├── SwayBackupManager.kt   # Local JSON backup export/import & validation
 │       │   │   │   ├── SwayDao.kt             # Room DAO queries & reactive Flows
 │       │   │   │   ├── SwayDatabase.kt        # Room database (sway_offline.db)
-│       │   │   │   ├── SwayEntities.kt        # Note, Task, Event, Goal & Focus entities
+│       │   │   │   ├── SwayEntities.kt        # Note, Task, Event, Goal, Milestone & Focus entities
 │       │   │   │   ├── SwayPreferences.kt     # DataStore preferences (sway_settings)
+│       │   │   │   ├── SwayProfileDraft.kt    # Unsaved profile change detection helpers
 │       │   │   │   ├── SwayRepository.kt      # IO data layer unifying Room & DataStore
+│       │   │   │   ├── SwaySaveRules.kt       # Shared save-button validation rules
 │       │   │   │   └── SwayStats.kt           # Pure-Kotlin streaks, buckets & achievements
+│       │   │   ├── notifications/
+│       │   │   │   ├── SwayAlarmReceiver.kt   # Reminder & focus timer notification actions
+│       │   │   │   ├── SwayAlarmScheduler.kt  # Exact/inexact alarms, channels & ic_stat_sway builders
+│       │   │   │   └── SwayBootReceiver.kt    # Reschedules alarms on boot, time & permission changes
 │       │   │   └── ui/
-│       │   │       ├── SwayApp.kt             # App shell, tabs, overlays, FAB & snackbar
+│       │   │       ├── SwayApp.kt             # App shell, tabs, permission flows, overlays & toasts
 │       │   │       ├── SwayUiModels.kt        # UI state models, tabs & filter enums
 │       │   │       ├── SwayViewModel.kt       # StateFlows, search debounce & actions
 │       │   │       ├── components/
-│       │   │       │   ├── SwayBottomNav.kt   # Floating 5-tab capsule bottom nav
-│       │   │       │   └── SwayComponents.kt  # Shared cards, bars, chips & helpers
+│       │   │       │   ├── ColorPickerSheet.kt      # Custom HSV color picker sheet
+│       │   │       │   ├── CustomOptionDialogs.kt   # Custom status, label, activity & reminder dialogs
+│       │   │       │   ├── SwayBottomNav.kt         # Floating 5-tab capsule bottom nav
+│       │   │       │   ├── SwayComponents.kt        # Shared cards, bars, chips & helpers
+│       │   │       │   ├── SwayFieldStyle.kt        # Shared outlined field styling
+│       │   │       │   ├── SwaySelectionComponents.kt # Multi-select bars & badges
+│       │   │       │   ├── SwayTapBubble.kt         # Subtle tap ripple feedback modifier
+│       │   │       │   └── SwayToast.kt             # Top info/error & bottom undo toasts
 │       │   │       ├── screens/
-│       │   │       │   ├── CalendarScreen.kt  # 10-day strip, timeline & upcoming events
-│       │   │       │   ├── CreateScreen.kt    # Home hub, quick idea, templates & tips
-│       │   │       │   ├── GoalsScreen.kt     # Period goal, focus chart, streaks & badges
-│       │   │       │   ├── NotesScreen.kt     # Filters, daily notes, pinned & notebooks
-│       │   │       │   ├── OnboardingScreen.kt# First-run welcome & name setup
-│       │   │       │   ├── SearchAndLists.kt  # Global search, recent activity & all goals
-│       │   │       │   ├── SwayEditors.kt     # Note, Task, Event & Goal editors
-│       │   │       │   ├── SwaySheets.kt      # Quick create, profile, sort & focus sheets
-│       │   │       │   └── TasksScreen.kt     # Status filters, weekly chart & task lists
+│       │   │       │   ├── CalendarScreen.kt        # 10-day strip, timeline & upcoming events
+│       │   │       │   ├── CreateScreen.kt          # Home hub, quick idea, templates & quotes
+│       │   │       │   ├── GoalDetailsScreen.kt     # Goal progress, milestones & logs
+│       │   │       │   ├── GoalsScreen.kt           # Period goal, focus chart, streaks & badges
+│       │   │       │   ├── NotesScreen.kt           # Filters, daily notes, pinned & notebooks
+│       │   │       │   ├── OnboardingScreen.kt      # First-run welcome & name setup
+│       │   │       │   ├── PhotoCropEditorScreen.kt # Avatar pan/zoom/rotate cropper
+│       │   │       │   ├── PhotoCropMath.kt         # Pure-Kotlin crop math helpers
+│       │   │       │   ├── SearchAndLists.kt        # Global search, recent activity & all goals
+│       │   │       │   ├── SettingsScreen.kt        # Profile, theme, preferences, backup & wipe
+│       │   │       │   ├── SwayEditors.kt           # Note, Task, Event & Goal editors
+│       │   │       │   ├── SwaySheets.kt            # Quick create, sort & focus timer sheets
+│       │   │       │   ├── TasksScreen.kt           # Status filters, weekly chart & task lists
+│       │   │       │   └── UpcomingRemindersScreen.kt # Upcoming scheduled reminders list
 │       │   │       └── theme/
-│       │   │           ├── Color.kt           # Light/dark palettes & accent tints
+│       │   │           ├── Color.kt           # Light & Charcoal dark palettes
+│       │   │           ├── SwayColorUtils.kt  # Custom color parsing & contrast helpers
+│       │   │           ├── SwayHaptics.kt     # Optional haptic feedback helper
 │       │   │           ├── SwayMotion.kt      # Motion tokens & reduced-animation support
 │       │   │           ├── Theme.kt           # Material 3 theme wrapper
 │       │   │           └── Type.kt            # Inter variable font typography scale
-│       │   └── res/                           # Vector launcher icons, AVD splash, fonts, drawables & themes
-│       ├── test/java/com/example/             # Unit & Robolectric tests (SwayLogicUnitTest, etc.)
+│       │   └── res/                           # Launcher icons, ic_stat_sway notification icon, AVD splash, fonts & themes
+│       ├── test/java/com/example/             # Unit & Robolectric tests (SwayLogicUnitTest, SwayV11UnitTest, etc.)
 │       └── androidTest/java/com/example/      # Instrumented test template
+├── benchmark/                                 # Macrobenchmark & Baseline Profile generator module
 ├── build.gradle.kts                           # Root Gradle build script
-├── settings.gradle.kts                        # Project name ("Sway") & module include
+├── settings.gradle.kts                        # Project name ("Sway") & module includes
 └── gradle.properties                          # Gradle JVM & Android properties
 ```
 

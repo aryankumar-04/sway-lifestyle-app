@@ -842,6 +842,28 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissExactAlarmDialog() { _showExactAlarmDialog.value = false }
 
+    fun markNotificationsPermissionAsked() {
+        viewModelScope.launch { repository.markNotificationsPermissionAsked() }
+    }
+
+    fun markPermissionFlowDone() {
+        viewModelScope.launch { repository.markPermissionFlowDone() }
+    }
+
+    fun rescheduleAllReminders() {
+        viewModelScope.launch {
+            runCatching {
+                SwayAlarmScheduler.rescheduleAll(
+                    context = appContext,
+                    tasks = repository.getAllTasksNow(),
+                    events = repository.getAllEventsNow(),
+                    goals = repository.getAllGoalsNow(),
+                    timerState = repository.currentFocusTimerNow(),
+                )
+            }
+        }
+    }
+
     fun checkExactAlarmAndExplainOnce() {
         if (!SwayAlarmScheduler.canScheduleExactAlarms(appContext)) {
             viewModelScope.launch {
@@ -1138,12 +1160,14 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val id = repository.saveTask(task)
                 val saved = task.copy(id = id)
-                if (saved.reminderOffsetMinutes != null && !saved.isDone) {
-                    checkExactAlarmAndExplainOnce()
-                }
                 SwayAlarmScheduler.scheduleTaskReminder(appContext, saved)
-            }.onSuccess { onSaved() }
-                .onFailure { showError("Could not save task") }
+                saved.reminderOffsetMinutes != null &&
+                    !saved.isDone &&
+                    !SwayAlarmScheduler.canScheduleExactAlarms(appContext)
+            }.onSuccess { usedInexact ->
+                if (usedInexact) showMessage("Reminder set — it may arrive late.")
+                onSaved()
+            }.onFailure { showError("Could not save task") }
         }
     }
 
@@ -1212,12 +1236,13 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val id = repository.saveEvent(event)
                 val saved = event.copy(id = id)
-                if (saved.reminderOffsetMinutes != null) {
-                    checkExactAlarmAndExplainOnce()
-                }
                 SwayAlarmScheduler.scheduleEventReminder(appContext, saved)
-            }.onSuccess { onSaved() }
-                .onFailure { showError("Could not save event") }
+                saved.reminderOffsetMinutes != null &&
+                    !SwayAlarmScheduler.canScheduleExactAlarms(appContext)
+            }.onSuccess { usedInexact ->
+                if (usedInexact) showMessage("Reminder set — it may arrive late.")
+                onSaved()
+            }.onFailure { showError("Could not save event") }
         }
     }
 
@@ -1270,12 +1295,13 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val id = repository.saveGoal(goal, milestones)
                 val saved = goal.copy(id = id)
-                if (saved.isReminderEnabled) {
-                    checkExactAlarmAndExplainOnce()
-                }
                 SwayAlarmScheduler.scheduleGoalReminder(appContext, saved)
-            }.onSuccess { onSaved() }
-                .onFailure { showError("Could not save goal") }
+                saved.isReminderEnabled &&
+                    !SwayAlarmScheduler.canScheduleExactAlarms(appContext)
+            }.onSuccess { usedInexact ->
+                if (usedInexact) showMessage("Reminder set — it may arrive late.")
+                onSaved()
+            }.onFailure { showError("Could not save goal") }
         }
     }
 
@@ -1438,9 +1464,11 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             linkedGoalId = linkedGoalId,
         )
         viewModelScope.launch {
-            checkExactAlarmAndExplainOnce()
             repository.saveFocusTimer(state)
             SwayAlarmScheduler.syncFocusTimerAlarmAndNotification(appContext, state)
+            if (!SwayAlarmScheduler.canScheduleExactAlarms(appContext)) {
+                showMessage("Timer started — completion alert may arrive late.")
+            }
         }
     }
 

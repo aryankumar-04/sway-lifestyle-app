@@ -226,9 +226,12 @@ private fun SwayGlassToastCard(
     val isDark = colors.isDark
     val isError = toast.kind == SwayToastKind.ERROR
 
-    val accentColor = if (isError) colors.danger else colors.toastAccent
+    val accentColor = when {
+        isError && isDark -> colors.danger
+        isError -> com.example.ui.theme.ToastErrorRedLight
+        else -> colors.toastAccent
+    }
     val surfaceColor = colors.toastSurface
-    val borderColor = if (isDark) colors.toastBorder else accentColor.copy(alpha = 0.45f)
     val textColor = colors.toastText
     val icon = when (toast.kind) {
         SwayToastKind.ERROR -> Icons.Rounded.ErrorOutline
@@ -236,19 +239,24 @@ private fun SwayGlassToastCard(
         SwayToastKind.INFO -> Icons.Rounded.Info
     }
     val shape = RoundedCornerShape(16.dp)
+    val borderMod = if (isDark) {
+        Modifier.border(1.dp, colors.toastBorder, shape)
+    } else {
+        Modifier
+    }
 
     Row(
         modifier = modifier
             .widthIn(max = if (isUndo) 360.dp else 280.dp)
             .shadow(
-                elevation = 8.dp,
+                elevation = if (isDark) 8.dp else 10.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f),
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.20f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.24f),
             )
             .clip(shape)
             .background(surfaceColor)
-            .border(1.dp, borderColor, shape)
+            .then(borderMod)
             .heightIn(min = 48.dp)
             .padding(start = 14.dp, end = if (toast.actionLabel != null) 8.dp else 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -272,7 +280,7 @@ private fun SwayGlassToastCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accentColor.copy(alpha = if (isDark) 0.18f else 0.12f))
+                    .background(accentColor.copy(alpha = 0.18f))
                     .clickable(role = Role.Button, onClick = onActionClick)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("sway_undo_toast_action"),

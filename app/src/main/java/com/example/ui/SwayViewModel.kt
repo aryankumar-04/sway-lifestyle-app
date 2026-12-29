@@ -95,8 +95,10 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _todayStartMillis = MutableStateFlow(DateUtils.startOfDayMillis())
     private val selectedCalendarDay = MutableStateFlow(_todayStartMillis.value)
+    private val selectedGoalActivityDate = MutableStateFlow(_todayStartMillis.value)
     private val selectedGoalPeriod = MutableStateFlow(GoalPeriod.WEEKLY)
     private val selectedTaskFilterKey = MutableStateFlow("all")
+    private val tasksWeekOffset = MutableStateFlow(0)
     private val _searchQuery = MutableStateFlow("")
     private val _searchFilter = MutableStateFlow(SearchFilter.ALL)
     private val _dailyQuote = MutableStateFlow(DailyQuotes.all.first())
@@ -272,20 +274,24 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         _dailyQuote,
         _todayStartMillis,
     ) { (ready, settings), data, activity, quote, today ->
-        var stepsDone = 0
-        if (settings.userName.isNotBlank()) stepsDone++
-        if (data.notes.isNotEmpty()) stepsDone++
-        if (data.tasks.any { it.isDone }) stepsDone++
-        if (data.goals.isNotEmpty()) stepsDone++
-        if (data.events.isNotEmpty()) stepsDone++
-        val progress = (stepsDone.toFloat() / 5f).coerceIn(0f, 1f)
+        val hasPhoto = !settings.avatarPath.isNullOrBlank() && File(settings.avatarPath).isFile
+        val hasName = settings.userName.isNotBlank()
+        val hasDesc = settings.userDescription.isNotBlank()
+        val completedParts = (if (hasPhoto) 1 else 0) + (if (hasName) 1 else 0) + (if (hasDesc) 1 else 0)
+        val progress = (completedParts.toFloat() / 3f).coerceIn(0f, 1f)
+        val pct = when (completedParts) {
+            0 -> 0
+            1 -> 33
+            2 -> 67
+            else -> 100
+        }
         CreateUiState(
             isLoaded = ready && data.isLoaded,
             userName = settings.userName.trim(),
             todayDateLabel = "Today ${DateUtils.formatFullDate(today)}",
             dailyQuote = quote,
             profileProgress = progress,
-            profileProgressPercent = (progress * 100f).toInt(),
+            profileProgressPercent = pct,
             topRecentActivity = activity.take(3).toList(),
             hasAnyActivity = activity.isNotEmpty(),
         )
@@ -376,29 +382,53 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, NotesUiState())
 
-    val goalsUiState: StateFlow<GoalsUiState> = combine(
-        rawDataFlow,
+    private val goalsContextFlow = combine(
         selectedGoalPeriod,
+        selectedGoalActivityDate,
         settingsState,
         focusTimerFlow,
         _todayStartMillis,
-    ) { data, period, (_, settings), timer, today ->
+    ) { period, actDate, settingsPair, timer, today ->
+        GoalsContext(period, actDate, settingsPair, timer, today)
+    }
+
+    private data class GoalsContext(
+        val period: GoalPeriod,
+        val activityDateMillis: Long,
+        val settingsPair: Pair<Boolean, UserSettings>,
+        val timer: PersistedFocusTimerState,
+        val today: Long,
+    )
+
+    val goalsUiState: StateFlow<GoalsUiState> = combine(
+        rawDataFlow,
+        goalsContextFlow,
+    ) { data, ctx ->
+        val period = ctx.period
+        val activityDate = ctx.activityDateMillis
+        val settings = ctx.settingsPair.second
+        val timer = ctx.timer
+        val today = ctx.today
         val weekStartDay = settings.weekStartDay
         val sort = settings.sortGoals
 
-        // Unified streak: task completed OR goal logged OR focus session saved.
-        val activeDays = SwayStats.activeDayStarts(
-            tasks = data.tasks,
+        // Goals-only streak: goal progress logged (or milestone completed) OR focus session saved.
+        // Tasks do NOT affect Goals stats.
+        val activeDays = SwayStats.goalActivityDayStarts(
             goalLogs = data.goalLogs,
+            goalMilestones = data.goalMilestones,
             focusSessions = data.focusSessions,
         )
-        val streakDays = SwayStats.computeStreakDays(activeDays, today)
+        val streakDays = SwayStats.computeGoalBasedStreakDays(activeDays, data.goals, today)
         val weekChecks = SwayStats.computeWeekStreakChecks(activeDays, today, weekStartDay).toList()
 
         val totalFocusAllTime = data.focusSessions.sumOf { it.durationMinutes }
-        val achievements = SwayStats.computeAchievements(
-            tasks = data.tasks,
+        val achievements = SwayStats.computeGoalAchievements(
+            goals = data.goals,
+            goalLogs = data.goalLogs,
+            goalMilestones = data.goalMilestones,
             totalFocusMinutes = totalFocusAllTime,
+            weekStartDay = weekStartDay,
             persisted = settings.persistedAchievements,
         )
         // Persist newly unlocked badges so they stay unlocked forever.
@@ -410,11 +440,12 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch { repository.saveUnlockedAchievements(achievements.toPersisted()) }
         }
 
-        // Daily Activity keeps showing real task counts per day.
-        val (actDone, actTotal, actBuckets) = SwayStats.computePeriodTaskStats(
-            tasks = data.tasks,
-            period = period,
-            todayStartMillis = today,
+        // Daily Activity comes ONLY from goals active on the chosen date and progress logged that day.
+        val (actDone, actTotal, actBuckets) = SwayStats.computeGoalDailyActivityStats(
+            goals = data.goals,
+            goalLogs = data.goalLogs,
+            goalMilestones = data.goalMilestones,
+            selectedDateMillis = activityDate,
             weekStartDay = weekStartDay,
         )
 
@@ -468,10 +499,11 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             periodGoalsCompleted = goalsCompleted,
             periodGoalsTotal = goalsTotal,
             periodAveragePercent = avgPercent,
+            activityDateMillis = activityDate,
             activityCompletedTasks = actDone,
             activityTotalTasks = actTotal,
             activityDayBuckets = actBuckets,
-            todayShortDate = DateUtils.formatShortDate(today),
+            todayShortDate = DateUtils.formatShortDate(activityDate),
             focusTotalLabel = DateUtils.formatDuration(focusPeriodMin),
             focusBars = focusBarsDisplay,
             focusHistory = focusHistory,
@@ -493,9 +525,10 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     val tasksUiState: StateFlow<TasksUiState> = combine(
         rawDataFlow,
         selectedTaskFilterKey,
+        tasksWeekOffset,
         settingsState,
         _todayStartMillis,
-    ) { data, filterKey, (_, settings), today ->
+    ) { data, filterKey, weekOffset, (_, settings), today ->
         val is24 = settings.timeFormatMode.resolveIs24Hour(systemIs24Hour)
         val sort = settings.sortTasks
         val customStatuses = data.customOptions.filter { it.category == CustomOptionCategory.TASK_STATUS.key }
@@ -551,9 +584,12 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
 
         val totalDoneAll = data.tasks.count { it.isDone }
         val totalAll = data.tasks.size
-        val weeklyCounts = SwayStats.computeWeeklyBarCounts(data.tasks, today, settings.weekStartDay)
-        val maxVal = (weeklyCounts.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-        val todayIdx = DateUtils.dayOfWeekIndex(today, settings.weekStartDay)
+        val weeklyProgress = SwayStats.computeTasksWeeklyProgress(
+            tasks = data.tasks,
+            weekOffset = weekOffset,
+            todayStartMillis = today,
+            weekStartDay = settings.weekStartDay,
+        )
 
         TasksUiState(
             activeFilterKey = effectiveFilterKey,
@@ -567,10 +603,15 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             upcomingPending = upcomingPending,
             anytimePending = anytimePending,
             completedTasks = completed,
-            weekBars = weeklyCounts.mapIndexed { idx, (label, count) ->
-                ChartBarItem(label = label, fraction = count.toFloat() / maxVal.toFloat(), isToday = idx == todayIdx)
+            weekBars = weeklyProgress.days.map { day ->
+                val frac = if (day.total > 0) day.done.toFloat() / day.total.toFloat() else 0f
+                ChartBarItem(label = day.label, fraction = frac, isToday = day.isToday)
             },
-            weekTotalFinished = weeklyCounts.sumOf { it.second },
+            weekDayBars = weeklyProgress.days,
+            weekRangeLabel = weeklyProgress.dateRangeLabel,
+            weekOffset = weekOffset,
+            weekTotalFinished = weeklyProgress.totalDone,
+            weekTotalTasks = weeklyProgress.totalTasks,
             sortOrder = sort,
         )
     }.flowOn(Dispatchers.Default)
@@ -646,7 +687,7 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             selectedDateLabel = DateUtils.formatFullDate(selectedDay),
             dateStripDays = dateStrip,
             timelineItems = timelineSortable,
-            eventCount = dayEvents.count { !it.isBreak } + dayTasks.size,
+            eventCount = dayEvents.count { !it.isBreak },
             breakCount = dayEvents.count { it.isBreak },
             focusCount = dayEvents.count { it.isFocusBlock },
             upcomingEvents = upcomingDisplayAll.take(6),
@@ -795,8 +836,10 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
     fun updateSearchQuery(q: String) { _searchQuery.value = q.take(80) }
     fun updateSearchFilter(filter: SearchFilter) { _searchFilter.value = filter }
     fun selectCalendarDay(dayStartMillis: Long) { selectedCalendarDay.value = DateUtils.startOfDayMillis(dayStartMillis) }
+    fun selectGoalActivityDate(dayStartMillis: Long) { selectedGoalActivityDate.value = DateUtils.startOfDayMillis(dayStartMillis) }
     fun selectGoalPeriod(period: GoalPeriod) { selectedGoalPeriod.value = period }
     fun selectTaskFilterKey(key: String) { selectedTaskFilterKey.value = key }
+    fun shiftTasksWeek(delta: Int) { tasksWeekOffset.value += delta }
 
     fun dismissExactAlarmDialog() { _showExactAlarmDialog.value = false }
 
@@ -830,6 +873,9 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
             _todayStartMillis.value = currentToday
             if (selectedCalendarDay.value == prevToday) {
                 selectedCalendarDay.value = currentToday
+            }
+            if (selectedGoalActivityDate.value == prevToday) {
+                selectedGoalActivityDate.value = currentToday
             }
             viewModelScope.launch {
                 val settings = repository.currentSettingsNow()
@@ -998,6 +1044,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                         _searchFilter.value = SearchFilter.ALL
                         selectedTaskFilterKey.value = "all"
                         selectedGoalPeriod.value = GoalPeriod.WEEKLY
+                        selectedGoalActivityDate.value = DateUtils.startOfDayMillis()
+                        tasksWeekOffset.value = 0
                         selectedCalendarDay.value = DateUtils.startOfDayMillis()
                         _pendingBackup.value = null
                         onDone()
@@ -1185,6 +1233,8 @@ class SwayViewModel(application: Application) : AndroidViewModel(application) {
                     val next = summary.milestones.firstOrNull { !it.isDone }
                     if (next != null) {
                         repository.toggleMilestone(next)
+                    } else if (summary.milestones.isEmpty()) {
+                        showError("Add a milestone first.")
                     }
                 }
                 GoalType.HABIT -> {

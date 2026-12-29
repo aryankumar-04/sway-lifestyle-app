@@ -41,11 +41,19 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,11 +73,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.DateUtils
 import com.example.data.FocusTimerStatus
 import com.example.data.GoalPeriod
 import com.example.data.GoalProgressSummary
 import com.example.data.GoalType
 import com.example.data.formatGoalAmount
+import java.util.TimeZone
 import com.example.ui.GoalsUiState
 import com.example.ui.components.BarSegment
 import com.example.ui.components.SwayEmptyCard
@@ -93,12 +104,13 @@ fun goalIconForKey(key: String): ImageVector = when (key) {
     else -> Icons.Rounded.Flag
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoalsScreen(
     uiState: GoalsUiState,
     listState: LazyListState,
     onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
+    onSearchClick: (TransformOrigin) -> Unit,
     onMoreClick: () -> Unit,
     onPeriodClick: (GoalPeriod) -> Unit,
     onGoalClick: (GoalProgressSummary) -> Unit,
@@ -106,16 +118,65 @@ fun GoalsScreen(
     onSeeAllGoals: () -> Unit,
     onAddGoal: () -> Unit,
     onFocusCardClick: () -> Unit,
-    onDateJumpClick: () -> Unit,
+    onActivityDateChange: (Long) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val colors = SwayTheme.colors
+    var showActivityDatePicker by remember { mutableStateOf(false) }
     val period = uiState.selectedPeriod
     val periodDone = uiState.periodGoalsCompleted
     val periodTotal = uiState.periodGoalsTotal
     val periodPct = uiState.periodAveragePercent
     val periodProgress = (periodPct / 100f).coerceIn(0f, 1f)
+
+    val activityDateSeed = if (uiState.activityDateMillis > 0L) uiState.activityDateMillis else DateUtils.startOfDayMillis()
+    if (showActivityDatePicker) {
+        val tzOffset = TimeZone.getDefault().getOffset(activityDateSeed)
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = activityDateSeed + tzOffset)
+        DatePickerDialog(
+            onDismissRequest = { showActivityDatePicker = false },
+            colors = DatePickerDefaults.colors(containerColor = colors.surfaceRaised),
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { utcMillis ->
+                            val localOffset = TimeZone.getDefault().getOffset(utcMillis)
+                            onActivityDateChange(DateUtils.startOfDayMillis(utcMillis - localOffset))
+                        }
+                        showActivityDatePicker = false
+                    },
+                ) { Text("Select", color = colors.primary, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showActivityDatePicker = false }) {
+                    Text("Cancel", color = colors.onSurfaceMuted)
+                }
+            },
+        ) {
+            DatePicker(
+                state = pickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = colors.surfaceRaised,
+                    titleContentColor = colors.onSurface,
+                    headlineContentColor = colors.onSurface,
+                    weekdayContentColor = colors.onSurfaceMuted,
+                    subheadContentColor = colors.onSurfaceMuted,
+                    navigationContentColor = colors.onSurface,
+                    yearContentColor = colors.onSurface,
+                    currentYearContentColor = colors.primary,
+                    selectedYearContentColor = colors.onPrimary,
+                    selectedYearContainerColor = colors.primary,
+                    dayContentColor = colors.onSurface,
+                    selectedDayContentColor = colors.onPrimary,
+                    selectedDayContainerColor = colors.primary,
+                    todayContentColor = colors.primary,
+                    todayDateBorderColor = colors.primary,
+                    dividerColor = colors.borderSubtle,
+                ),
+            )
+        }
+    }
 
     val periodTitle = when (period) {
         GoalPeriod.WEEKLY -> "Weekly Goal"
@@ -129,8 +190,10 @@ fun GoalsScreen(
         GoalPeriod.MONTHLY -> "This month"
     }
 
-    val segments = remember(uiState.activityDayBuckets, uiState.activityTotalTasks, colors) {
-        val denom = uiState.activityTotalTasks.coerceAtLeast(1).toFloat()
+    val segments = remember(uiState.activityDayBuckets, colors) {
+        val totalDoneWeek = uiState.activityDayBuckets.sumOf { it.count }
+        val totalActiveWeek = uiState.activityDayBuckets.sumOf { it.totalCount }
+        val denom = maxOf(totalDoneWeek, totalActiveWeek, 1).toFloat()
         uiState.activityDayBuckets.filter { it.count > 0 }.map { bucket ->
             BarSegment(
                 fraction = bucket.count.toFloat() / denom,
@@ -155,12 +218,14 @@ fun GoalsScreen(
         ) {
             // Top bar: Search + three-dot Sort (replaced Add User button per spec)
             item(key = "goals_header", contentType = "header") {
+                val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
                 SwayTopHeader(
                     onProfileClick = onProfileClick,
                     firstActionIcon = Icons.Rounded.Search,
                     firstActionDescription = stringResource(R.string.cd_search),
-                    onFirstActionClick = onSearchClick,
+                    onFirstActionClick = { onSearchClick(searchOrigin.value) },
                     firstActionTag = "goals_search_button",
+                    onFirstActionOrigin = { searchOrigin.value = it },
                     secondActionIcon = Icons.Rounded.MoreHoriz,
                     secondActionDescription = stringResource(R.string.cd_more_options),
                     onSecondActionClick = onMoreClick,
@@ -324,7 +389,7 @@ fun GoalsScreen(
                 }
             }
 
-            // Daily Activity Card (keeps showing real task counts per day)
+            // Daily Activity Card (goals-only counts for the chosen date)
             item(key = "goals_daily_activity", contentType = "daily_activity") {
                 Column(
                     modifier = Modifier
@@ -350,7 +415,7 @@ fun GoalsScreen(
                                 color = colors.onSurface,
                             )
                             Text(
-                                text = "${uiState.todayShortDate} (${uiState.focusTotalLabel})",
+                                text = uiState.todayShortDate,
                                 style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
                                 color = colors.onSurfaceMuted,
                             )
@@ -359,7 +424,7 @@ fun GoalsScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable(role = Role.Button, onClick = onDateJumpClick),
+                                .clickable(role = Role.Button, onClick = { showActivityDatePicker = true }),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -383,7 +448,7 @@ fun GoalsScreen(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Completed Task",
+                                text = "Completed",
                                 style = SwayTextStyles.bodySm,
                                 color = colors.onSurfaceMuted,
                             )
@@ -395,7 +460,7 @@ fun GoalsScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Total Task",
+                                text = "Total",
                                 style = SwayTextStyles.bodySm,
                                 color = colors.onSurfaceMuted,
                             )
@@ -581,7 +646,7 @@ fun GoalsScreen(
                     ) {
                         AchievementBadgeCard(
                             title = "Early Bird",
-                            subtitle = if (ach.earlyBirdUnlocked) "Unlocked" else "${ach.earlyBirdTaskCount.coerceAtMost(1)}/1 <8 AM",
+                            subtitle = if (ach.earlyBirdUnlocked) "Unlocked" else "${ach.earlyBirdDaysCount.coerceAtMost(5)}/5 <9 AM",
                             icon = Icons.Rounded.WorkspacePremium,
                             iconTint = colors.accentYellow,
                             iconBg = colors.cardYellow,
@@ -591,7 +656,7 @@ fun GoalsScreen(
                         )
                         AchievementBadgeCard(
                             title = "Task Master",
-                            subtitle = if (ach.taskMasterUnlocked) "Unlocked" else "${ach.completedTaskCount}/50",
+                            subtitle = if (ach.taskMasterUnlocked) "Unlocked" else "${ach.goalTargetsReachedCount.coerceAtMost(20)}/20",
                             icon = Icons.Rounded.MilitaryTech,
                             iconTint = colors.brandPurple,
                             iconBg = colors.cardLavender,
@@ -601,7 +666,7 @@ fun GoalsScreen(
                         )
                         AchievementBadgeCard(
                             title = "Deep Focus",
-                            subtitle = if (ach.deepFocusUnlocked) "Unlocked" else "${ach.totalFocusMinutes / 60}/10h",
+                            subtitle = if (ach.deepFocusUnlocked) "Unlocked" else "${(ach.totalFocusMinutes / 60).coerceAtMost(10)}/10h",
                             icon = Icons.Rounded.Timer,
                             iconTint = colors.accentBlue,
                             iconBg = colors.cardBlue,

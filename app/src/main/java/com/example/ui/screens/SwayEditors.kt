@@ -94,9 +94,12 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -108,6 +111,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.ALL_DAYS_MASK
 import com.example.data.CustomOptionCategory
 import com.example.data.CustomOptionEntity
 import com.example.data.DateUtils
@@ -215,6 +219,7 @@ private fun EditorChrome(
     content: @Composable () -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
@@ -315,6 +320,7 @@ private fun EditorChrome(
                 if (canDelete) {
                     IconButton(
                         onClick = {
+                            haptics.soft()
                             focusManager.clearFocus()
                             keyboard?.hide()
                             showDeleteConfirm = true
@@ -378,6 +384,33 @@ private fun EditorChrome(
     }
 }
 
+@Composable
+private fun RequiredFieldLabel(
+    label: String,
+    isRequired: Boolean = false,
+    isMissingError: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SwayTheme.colors
+    val text = remember(label, isRequired, isMissingError, colors.danger, colors.onSurfaceMuted) {
+        buildAnnotatedString {
+            append(label)
+            if (isRequired) {
+                append(" ")
+                withStyle(
+                    SpanStyle(
+                        color = if (isMissingError) colors.danger else colors.onSurfaceMuted,
+                        fontWeight = if (isMissingError) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                ) {
+                    append("*")
+                }
+            }
+        }
+    }
+    Text(text = text, style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted, modifier = modifier)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SelectChipRow(
@@ -390,6 +423,10 @@ private fun SelectChipRow(
     onAddChipClick: (() -> Unit)? = null,
     onLongClickOption: ((String) -> Unit)? = null,
     allowDeselect: Boolean = false,
+    isRequired: Boolean = false,
+    isMissingError: Boolean = false,
+    bringIntoViewRequester: BringIntoViewRequester? = null,
+    longClickOpensDelete: Boolean = false,
 ) {
     val colors = SwayTheme.colors
     val haptics = LocalSwayHaptics.current
@@ -397,8 +434,17 @@ private fun SelectChipRow(
     LaunchedEffect(Unit) {
         rowState.scrollToItem(0)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
+    val reqMod = if (bringIntoViewRequester != null) {
+        Modifier.bringIntoViewRequester(bringIntoViewRequester)
+    } else {
+        Modifier
+    }
+    Column(modifier = reqMod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RequiredFieldLabel(
+            label = label,
+            isRequired = isRequired,
+            isMissingError = isMissingError,
+        )
         LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (addChipLabel != null && onAddChipClick != null) {
                 item(key = "__add_chip__", contentType = "add_chip") {
@@ -422,7 +468,7 @@ private fun SelectChipRow(
                 }
             }
             items(options, key = { it }, contentType = { "chip" }) { opt ->
-                val active = opt.equals(selected, ignoreCase = true)
+                val active = selected.isNotBlank() && opt.equals(selected, ignoreCase = true)
                 val optHex = colorHexForOption?.invoke(opt)
                 val activeColor = optHex?.let { parseCustomColor(it) } ?: colors.primary
                 val bg = if (active) activeColor else colors.surfaceCard
@@ -445,7 +491,12 @@ private fun SelectChipRow(
                                 haptics.soft()
                                 if (allowDeselect && active) onSelect("") else onSelect(opt)
                             },
-                            onLongClick = onLongClickOption?.let { cb -> { haptics.medium(); cb(opt) } },
+                            onLongClick = onLongClickOption?.let { cb ->
+                                {
+                                    if (longClickOpensDelete) haptics.soft() else haptics.medium()
+                                    cb(opt)
+                                }
+                            },
                         )
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
@@ -677,22 +728,29 @@ fun NoteEditorScreen(
     onAddCustomOption: (CustomOptionCategory, name: String, colorHex: String) -> Unit,
     onRenameNotebook: (CustomOptionEntity, String) -> Unit,
     onDeleteNotebook: (CustomOptionEntity) -> Unit,
+    onValidationError: (String) -> Unit = {},
     onSave: (NoteEntity) -> Unit,
     onDelete: (NoteEntity) -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
+    val scope = rememberCoroutineScope()
+    val initialNotebook = remember(initialNote.id, isNew) {
+        if (isNew) initialNote.notebook else initialNote.notebook.ifBlank { "Personal" }
+    }
     var title by rememberSaveable(initialNote.id) { mutableStateOf(initialNote.title) }
     var bodyValue by rememberSaveable(initialNote.id, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initialNote.body))
     }
-    var notebook by rememberSaveable(initialNote.id) { mutableStateOf(initialNote.notebook.ifBlank { "Personal" }) }
+    var notebook by rememberSaveable(initialNote.id) { mutableStateOf(initialNotebook) }
     var tag by rememberSaveable(initialNote.id) { mutableStateOf(initialNote.tag) }
     var priority by rememberSaveable(initialNote.id) { mutableStateOf(initialNote.priority) }
     var colorKey by rememberSaveable(initialNote.id) { mutableStateOf(initialNote.colorKey) }
     var isPinned by rememberSaveable(initialNote.id) { mutableStateOf(initialNote.isPinned) }
     var isShortcut by rememberSaveable(initialNote.id) { mutableStateOf(initialNote.isShortcut) }
     var isSaving by remember { mutableStateOf(false) }
+    var showRequiredErrors by remember { mutableStateOf(false) }
 
     var showNewNotebookDialog by remember { mutableStateOf(false) }
     var showNewTagDialog by remember { mutableStateOf(false) }
@@ -720,16 +778,17 @@ fun NoteEditorScreen(
         (SwayDefaults.defaultNotePriorities.map { it.first } + customPriorities.map { it.name }).distinctBy { it.lowercase() }
     }
 
-    val isValid = title.trim().isNotEmpty()
+    val titleFilled = title.trim().isNotEmpty()
+    val notebookMissing = notebook.trim().isEmpty()
     val isDirty = SwaySaveRules.textDiffers(title, initialNote.title) ||
         SwaySaveRules.textDiffers(bodyValue.text, initialNote.body) ||
-        SwaySaveRules.textDiffers(notebook, initialNote.notebook.ifBlank { "Personal" }) ||
+        SwaySaveRules.textDiffers(notebook, initialNotebook) ||
         SwaySaveRules.textDiffers(tag, initialNote.tag) ||
         SwaySaveRules.textDiffers(priority, initialNote.priority) ||
         colorKey != initialNote.colorKey ||
         isPinned != initialNote.isPinned ||
         isShortcut != initialNote.isShortcut
-    val saveEnabled = SwaySaveRules.computeCanSave(isNew = isNew, isValid = isValid, isDirty = isDirty, isSaving = isSaving)
+    val saveEnabled = SwaySaveRules.computeCanSave(isNew = isNew, isValid = titleFilled, isDirty = isDirty, isSaving = isSaving)
 
     if (showNewNotebookDialog) {
         CustomOptionDialog(
@@ -782,6 +841,7 @@ fun NoteEditorScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
+                        haptics.soft()
                         managingNotebook = null
                         deletingNotebook = opt
                     },
@@ -819,6 +879,7 @@ fun NoteEditorScreen(
 
     val titleRequester = remember { BringIntoViewRequester() }
     val bodyRequester = remember { BringIntoViewRequester() }
+    val notebookRequester = remember { BringIntoViewRequester() }
     val bodyFocus = remember { FocusRequester() }
 
     EditorChrome(
@@ -834,12 +895,18 @@ fun NoteEditorScreen(
         onDelete = { onDelete(initialNote) },
         onSave = {
             if (!isSaving && saveEnabled) {
+                if (notebookMissing) {
+                    showRequiredErrors = true
+                    scope.launch { notebookRequester.bringIntoView() }
+                    onValidationError("Please choose all * fields.")
+                    return@EditorChrome
+                }
                 isSaving = true
                 onSave(
                     initialNote.copy(
                         title = title.trim().take(100),
                         body = bodyValue.text.trim().take(4000),
-                        notebook = notebook.trim().ifBlank { "Personal" },
+                        notebook = notebook.trim(),
                         tag = tag.trim().take(32),
                         priority = priority.trim().take(24),
                         colorKey = colorKey,
@@ -883,6 +950,9 @@ fun NoteEditorScreen(
                     managingNotebook = it
                 }
             },
+            isRequired = true,
+            isMissingError = showRequiredErrors && notebookMissing,
+            bringIntoViewRequester = notebookRequester,
         )
         SelectChipRow(
             label = "Tag (optional, tap active to clear)",
@@ -923,23 +993,32 @@ fun TaskEditorScreen(
     onAddCustomOption: (CustomOptionCategory, name: String, colorHex: String) -> Unit,
     onDeleteCustomStatus: (CustomOptionEntity) -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onValidationError: (String) -> Unit = {},
     onSave: (TaskEntity) -> Unit,
     onDelete: (TaskEntity) -> Unit,
     onBack: () -> Unit,
     is24Hour: Boolean = android.text.format.DateFormat.is24HourFormat(LocalContext.current),
 ) {
     val colors = SwayTheme.colors
+    val scope = rememberCoroutineScope()
+    val initialStatus = remember(initialTask.id, isNew) {
+        if (isNew) "" else initialTask.status.ifBlank { TaskStatus.TODO.key }
+    }
+    val initialTag = remember(initialTask.id, isNew) {
+        if (isNew) "" else initialTask.tag.ifBlank { "Medium" }
+    }
     var title by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.title) }
     var descValue by rememberSaveable(initialTask.id, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initialTask.description))
     }
-    var status by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.status) }
-    var tag by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.tag.ifBlank { "Medium" }) }
+    var status by rememberSaveable(initialTask.id) { mutableStateOf(initialStatus) }
+    var tag by rememberSaveable(initialTask.id) { mutableStateOf(initialTag) }
     var colorKey by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.colorKey) }
     var dueDateMillis by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.dueDateMillis) }
     var dueTimeMinutes by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.dueTimeMinutes) }
-    var reminderOffset by rememberSaveable(initialTask.id) { mutableStateOf(initialTask.reminderOffsetMinutes) }
+    var reminderOffset by rememberSaveable(initialTask.id) { mutableStateOf(if (isNew) null else initialTask.reminderOffsetMinutes) }
     var isSaving by remember { mutableStateOf(false) }
+    var showRequiredErrors by remember { mutableStateOf(false) }
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -970,16 +1049,18 @@ fun TaskEditorScreen(
         (SwayDefaults.defaultTaskLabels.map { it.first } + customLabels.map { it.name }).distinctBy { it.lowercase() }
     }
 
-    val isValid = title.trim().isNotEmpty() && !reminderChangedAndInvalid
+    val titleFilled = title.trim().isNotEmpty()
+    val statusMissing = status.trim().isEmpty()
+    val labelMissing = tag.trim().isEmpty()
     val isDirty = SwaySaveRules.textDiffers(title, initialTask.title) ||
         SwaySaveRules.textDiffers(descValue.text, initialTask.description) ||
-        status != initialTask.status ||
-        SwaySaveRules.textDiffers(tag, initialTask.tag.ifBlank { "Medium" }) ||
+        status != initialStatus ||
+        SwaySaveRules.textDiffers(tag, initialTag) ||
         colorKey != initialTask.colorKey ||
         dueDateMillis != initialTask.dueDateMillis ||
         dueTimeMinutes != initialTask.dueTimeMinutes ||
-        reminderOffset != initialTask.reminderOffsetMinutes
-    val saveEnabled = SwaySaveRules.computeCanSave(isNew = isNew, isValid = isValid, isDirty = isDirty, isSaving = isSaving)
+        reminderOffset != (if (isNew) null else initialTask.reminderOffsetMinutes)
+    val saveEnabled = SwaySaveRules.computeCanSave(isNew = isNew, isValid = titleFilled, isDirty = isDirty, isSaving = isSaving)
 
     if (showDatePicker) {
         val seed = dueDateMillis ?: DateUtils.startOfDayMillis()
@@ -1078,6 +1159,8 @@ fun TaskEditorScreen(
 
     val titleRequester = remember { BringIntoViewRequester() }
     val descRequester = remember { BringIntoViewRequester() }
+    val statusRequester = remember { BringIntoViewRequester() }
+    val labelRequester = remember { BringIntoViewRequester() }
     val descFocus = remember { FocusRequester() }
 
     EditorChrome(
@@ -1093,6 +1176,17 @@ fun TaskEditorScreen(
         onDelete = { onDelete(initialTask) },
         onSave = {
             if (!isSaving && saveEnabled) {
+                if (statusMissing || labelMissing) {
+                    showRequiredErrors = true
+                    val targetReq = if (statusMissing) statusRequester else labelRequester
+                    scope.launch { targetReq.bringIntoView() }
+                    onValidationError("Please choose all * fields.")
+                    return@EditorChrome
+                }
+                if (reminderChangedAndInvalid) {
+                    onValidationError("That reminder time has already passed.")
+                    return@EditorChrome
+                }
                 isSaving = true
                 val isDoneNow = status == TaskStatus.DONE.key
                 onSave(
@@ -1100,7 +1194,7 @@ fun TaskEditorScreen(
                         title = title.trim().take(100),
                         description = descValue.text.trim().take(TASK_DESCRIPTION_MAX_LENGTH),
                         status = status,
-                        tag = tag.trim().take(32).ifBlank { "Medium" },
+                        tag = tag.trim().take(32),
                         colorKey = colorKey,
                         dueDateMillis = dueDateMillis,
                         dueTimeMinutes = dueTimeMinutes,
@@ -1135,7 +1229,7 @@ fun TaskEditorScreen(
         SelectChipRow(
             label = "Status",
             options = statusLabels,
-            selected = SwayDefaults.labelForTaskStatus(status, customStatuses),
+            selected = if (status.isBlank()) "" else SwayDefaults.labelForTaskStatus(status, customStatuses),
             onSelect = { label ->
                 val builtIn = TaskStatus.entries.firstOrNull { it.label.equals(label, ignoreCase = true) }
                 status = builtIn?.key ?: SwaySaveRules.toCustomStatusKey(label)
@@ -1150,6 +1244,10 @@ fun TaskEditorScreen(
             onLongClickOption = { label ->
                 customStatuses.firstOrNull { it.name.equals(label, ignoreCase = true) }?.let { deletingStatus = it }
             },
+            isRequired = true,
+            isMissingError = showRequiredErrors && statusMissing,
+            bringIntoViewRequester = statusRequester,
+            longClickOpensDelete = true,
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PickerFieldButton(
@@ -1187,7 +1285,9 @@ fun TaskEditorScreen(
                 addChipLabel = "+ Custom",
                 onAddChipClick = {
                     if (!hasDueDateTime) {
-                        reminderHint = "Add a due date and time to set a reminder before it."
+                        reminderOffset = null
+                        reminderHint = null
+                        onValidationError("Set date and time first.")
                     } else {
                         reminderHint = null
                         showCustomReminderDialog = true
@@ -1204,7 +1304,9 @@ fun TaskEditorScreen(
                         reminderOffset = null
                         reminderHint = null
                     } else if (!hasDueDateTime) {
-                        reminderHint = "Add a due date and time to set a reminder before it."
+                        reminderOffset = null
+                        reminderHint = null
+                        onValidationError("Set date and time first.")
                     } else if (SwayReminderMath.isPast(dueDateMillis!!, dueTimeMinutes!!, chosen)) {
                         reminderHint = "That reminder time has already passed."
                     } else {
@@ -1215,7 +1317,6 @@ fun TaskEditorScreen(
                 },
             )
             val taskInlineHint = when {
-                !hasDueDateTime -> "Add a due date and time to set a reminder before it."
                 reminderHint != null -> reminderHint
                 currentReminderIsPast -> "This reminder time has already passed."
                 else -> null
@@ -1224,11 +1325,7 @@ fun TaskEditorScreen(
                 Text(
                     text = taskInlineHint,
                     style = SwayTextStyles.bodySm,
-                    color = if (!hasDueDateTime && reminderHint == null) {
-                        colors.onSurfaceMuted
-                    } else {
-                        colors.danger
-                    },
+                    color = colors.danger,
                 )
             }
         }
@@ -1240,6 +1337,9 @@ fun TaskEditorScreen(
             colorHexForOption = { opt -> SwayDefaults.colorForTaskLabel(opt, customLabels) },
             addChipLabel = "+ Custom",
             onAddChipClick = { showNewLabelDialog = true },
+            isRequired = true,
+            isMissingError = showRequiredErrors && labelMissing,
+            bringIntoViewRequester = labelRequester,
         )
         ColorTintPicker(selectedKey = colorKey, onSelect = { colorKey = it })
     }
@@ -1506,21 +1606,32 @@ fun GoalEditorScreen(
     imeVisible: Boolean,
     onAddCustomOption: (CustomOptionCategory, name: String, colorHex: String) -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onValidationError: (String) -> Unit = {},
     onSave: (GoalEntity, List<GoalMilestoneEntity>?) -> Unit,
     onDelete: (GoalEntity) -> Unit,
     onBack: () -> Unit,
     is24Hour: Boolean = android.text.format.DateFormat.is24HourFormat(LocalContext.current),
 ) {
     val colors = SwayTheme.colors
+    val haptics = LocalSwayHaptics.current
+    val scope = rememberCoroutineScope()
+
+    val initialTypeKey = remember(initialGoal.id, isNew) { if (isNew) "" else initialGoal.type }
+    val initialUnit = remember(initialGoal.id, isNew) { if (isNew) "" else initialGoal.unit.ifBlank { "lessons" } }
+    val initialActivity = remember(initialGoal.id, isNew) { if (isNew) "" else initialGoal.activityName }
+    val initialDaysMask = remember(initialGoal.id, isNew) { if (isNew) 0 else initialGoal.activeDaysMask }
+    val initialIconKey = remember(initialGoal.id, isNew) { if (isNew) "" else initialGoal.iconKey }
+    val initialReminderEnabled = remember(initialGoal.id, isNew) { if (isNew) false else initialGoal.isReminderEnabled }
+
     var title by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.title) }
     var descValue by rememberSaveable(initialGoal.id, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initialGoal.description))
     }
-    var goalTypeKey by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.type) }
+    var goalTypeKey by rememberSaveable(initialGoal.id) { mutableStateOf(initialTypeKey) }
     var periodKey by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.period) }
     var isYesNo by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.isYesNo) }
-    var activityName by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.activityName) }
-    var unit by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.unit.ifBlank { "lessons" }) }
+    var activityName by rememberSaveable(initialGoal.id) { mutableStateOf(initialActivity) }
+    var unit by rememberSaveable(initialGoal.id) { mutableStateOf(initialUnit) }
     var targetText by rememberSaveable(initialGoal.id) {
         mutableStateOf(
             if (initialGoal.targetAmount > 0.0) com.example.data.formatGoalAmount(initialGoal.targetAmount)
@@ -1534,14 +1645,15 @@ fun GoalEditorScreen(
         mutableLongStateOf(initialStartDate)
     }
     var endDateMillis by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.endDateMillis) }
-    var activeDaysMask by rememberSaveable(initialGoal.id) { mutableIntStateOf(initialGoal.activeDaysMask) }
-    var reminderEnabled by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.isReminderEnabled) }
+    var activeDaysMask by rememberSaveable(initialGoal.id) { mutableIntStateOf(initialDaysMask) }
+    var reminderEnabled by rememberSaveable(initialGoal.id) { mutableStateOf(initialReminderEnabled) }
     var reminderTimeMin by rememberSaveable(initialGoal.id) { mutableIntStateOf(initialGoal.reminderTimeMinutes ?: (9 * 60)) }
-    var iconKey by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.iconKey) }
+    var iconKey by rememberSaveable(initialGoal.id) { mutableStateOf(initialIconKey) }
     var colorKey by rememberSaveable(initialGoal.id) { mutableStateOf(initialGoal.colorKey) }
     var milestones by remember(initialGoal.id) { mutableStateOf(initialMilestones) }
     var newMilestoneText by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
+    var showRequiredErrors by remember { mutableStateOf(false) }
 
     var datePickerMode by remember { mutableStateOf<String?>(null) } // "start" | "end"
     var showReminderTimePicker by remember { mutableStateOf(false) }
@@ -1551,7 +1663,7 @@ fun GoalEditorScreen(
     var showNewUnitDialogFor by remember { mutableStateOf<GoalType?>(null) }
     var pendingDeleteMilestoneIdx by remember { mutableStateOf<Int?>(null) }
 
-    val goalType = GoalType.fromKey(goalTypeKey)
+    val selectedGoalType: GoalType? = goalTypeKey.takeIf { it.isNotBlank() }?.let { GoalType.fromKey(it) }
     val goalPeriod = GoalPeriod.fromKey(periodKey)
     val customActivities = remember(customOptions) {
         customOptions.filter { it.category == CustomOptionCategory.FITNESS_ACTIVITY.key }
@@ -1559,19 +1671,19 @@ fun GoalEditorScreen(
     val activityNames = remember(customActivities) {
         (SwayDefaults.defaultFitnessActivities + customActivities.map { it.name }).distinctBy { it.lowercase() }
     }
-    val habitUnitOptions = remember(customOptions, unit, goalType) {
+    val habitUnitOptions = remember(customOptions, unit, selectedGoalType) {
         val custom = customOptions.filter { it.category == CustomOptionCategory.GOAL_UNIT_HABIT.key }.map { it.name }
-        val activeCustom = if (goalType == GoalType.HABIT && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
+        val activeCustom = if (selectedGoalType == GoalType.HABIT && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
         (SwayDefaults.habitUnits + custom + activeCustom).distinctBy { it.lowercase() }
     }
-    val fitnessUnitOptions = remember(customOptions, unit, goalType) {
+    val fitnessUnitOptions = remember(customOptions, unit, selectedGoalType) {
         val custom = customOptions.filter { it.category == CustomOptionCategory.GOAL_UNIT_FITNESS.key }.map { it.name }
-        val activeCustom = if (goalType == GoalType.FITNESS && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
+        val activeCustom = if (selectedGoalType == GoalType.FITNESS && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
         (SwayDefaults.fitnessUnits + custom + activeCustom).distinctBy { it.lowercase() }
     }
-    val studyUnitOptions = remember(customOptions, unit, goalType) {
+    val studyUnitOptions = remember(customOptions, unit, selectedGoalType) {
         val custom = customOptions.filter { it.category == CustomOptionCategory.GOAL_UNIT_STUDY.key }.map { it.name }
-        val activeCustom = if (goalType == GoalType.STUDY && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
+        val activeCustom = if (selectedGoalType == GoalType.STUDY && unit.isNotBlank() && unit != "milestones") listOf(unit) else emptyList()
         (SwayDefaults.studyUnits + custom + activeCustom).distinctBy { it.lowercase() }
     }
     val goalReminderNoUpcoming = remember(reminderEnabled, reminderTimeMin, activeDaysMask, startDateMillis, endDateMillis) {
@@ -1583,35 +1695,47 @@ fun GoalEditorScreen(
         ) == null
     }
     val goalReminderChangedInvalid = reminderEnabled &&
-        (reminderEnabled != initialGoal.isReminderEnabled || reminderTimeMin != initialGoal.reminderTimeMinutes || activeDaysMask != initialGoal.activeDaysMask) &&
+        (reminderEnabled != initialReminderEnabled || reminderTimeMin != initialGoal.reminderTimeMinutes || activeDaysMask != initialDaysMask) &&
         goalReminderNoUpcoming
 
     val parsedTarget = targetText.toDoubleOrNull() ?: 0.0
-    val targetValid = when (goalType) {
+    val targetValid = when (selectedGoalType) {
+        null -> true
         GoalType.PROJECT -> true
         GoalType.HABIT -> isYesNo || parsedTarget > 0.0
         else -> parsedTarget > 0.0
     }
-    val isValid = title.trim().isNotEmpty() && targetValid && !goalReminderChangedInvalid
+    val showsActivity = selectedGoalType == GoalType.FITNESS
+    val showsUnits = selectedGoalType == GoalType.FITNESS ||
+        selectedGoalType == GoalType.STUDY ||
+        (selectedGoalType == GoalType.HABIT && !isYesNo)
+
+    val goalTypeMissing = selectedGoalType == null
+    val activityMissing = showsActivity && activityName.trim().isEmpty()
+    val unitMissing = showsUnits && unit.trim().isEmpty()
+    val daysMissing = (activeDaysMask and ALL_DAYS_MASK) == 0
+    val iconMissing = iconKey.isBlank()
+
+    val titleFilled = title.trim().isNotEmpty()
     val initialMilestonesSig = remember(initialMilestones) { initialMilestones.map { it.title to it.isDone } }
     val currentMilestonesSig = milestones.map { it.title to it.isDone }
     val isDirty = SwaySaveRules.textDiffers(title, initialGoal.title) ||
         SwaySaveRules.textDiffers(descValue.text, initialGoal.description) ||
-        goalTypeKey != initialGoal.type ||
+        goalTypeKey != initialTypeKey ||
         periodKey != initialGoal.period ||
         isYesNo != initialGoal.isYesNo ||
-        SwaySaveRules.textDiffers(activityName, initialGoal.activityName) ||
-        SwaySaveRules.textDiffers(unit, initialGoal.unit) ||
+        SwaySaveRules.textDiffers(activityName, initialActivity) ||
+        SwaySaveRules.textDiffers(unit, initialUnit) ||
         parsedTarget != initialGoal.effectiveTarget ||
         startDateMillis != initialStartDate ||
         endDateMillis != initialGoal.endDateMillis ||
-        activeDaysMask != initialGoal.activeDaysMask ||
-        reminderEnabled != initialGoal.isReminderEnabled ||
+        activeDaysMask != initialDaysMask ||
+        reminderEnabled != initialReminderEnabled ||
         (reminderEnabled && reminderTimeMin != (initialGoal.reminderTimeMinutes ?: (9 * 60))) ||
-        iconKey != initialGoal.iconKey ||
+        iconKey != initialIconKey ||
         colorKey != initialGoal.colorKey ||
         currentMilestonesSig != initialMilestonesSig
-    val saveEnabled = SwaySaveRules.computeCanSave(isNew = isNew, isValid = isValid, isDirty = isDirty, isSaving = isSaving)
+    val saveEnabled = SwaySaveRules.computeCanSave(isNew = isNew, isValid = titleFilled, isDirty = isDirty, isSaving = isSaving)
 
     datePickerMode?.let { mode ->
         val seed = if (mode == "start") startDateMillis else (endDateMillis ?: startDateMillis)
@@ -1725,6 +1849,11 @@ fun GoalEditorScreen(
 
     val titleRequester = remember { BringIntoViewRequester() }
     val descRequester = remember { BringIntoViewRequester() }
+    val goalTypeRequester = remember { BringIntoViewRequester() }
+    val activityRequester = remember { BringIntoViewRequester() }
+    val unitRequester = remember { BringIntoViewRequester() }
+    val daysRequester = remember { BringIntoViewRequester() }
+    val iconRequester = remember { BringIntoViewRequester() }
     val descFocus = remember { FocusRequester() }
     val icons = listOf("school", "menu_book", "smartphone", "fitness", "flag")
     val dayChips = listOf(
@@ -1750,16 +1879,39 @@ fun GoalEditorScreen(
         onDelete = { onDelete(initialGoal) },
         onSave = {
             if (!isSaving && saveEnabled) {
+                val firstMissingRequester = when {
+                    goalTypeMissing -> goalTypeRequester
+                    activityMissing -> activityRequester
+                    unitMissing -> unitRequester
+                    daysMissing -> daysRequester
+                    iconMissing -> iconRequester
+                    else -> null
+                }
+                if (firstMissingRequester != null) {
+                    showRequiredErrors = true
+                    scope.launch { firstMissingRequester.bringIntoView() }
+                    onValidationError("Please choose all * fields.")
+                    return@EditorChrome
+                }
+                if (!targetValid) {
+                    onValidationError("Enter a target greater than 0.")
+                    return@EditorChrome
+                }
+                if (goalReminderChangedInvalid) {
+                    onValidationError("That reminder time has already passed for the selected days.")
+                    return@EditorChrome
+                }
+                val chosenType = selectedGoalType ?: return@EditorChrome
                 isSaving = true
-                val finalTarget = if (goalType == GoalType.HABIT && isYesNo) 1.0 else parsedTarget.coerceAtLeast(1.0)
+                val finalTarget = if (chosenType == GoalType.HABIT && isYesNo) 1.0 else parsedTarget.coerceAtLeast(1.0)
                 val updatedGoal = initialGoal.copy(
                     title = title.trim().take(80),
                     description = descValue.text.trim().take(GOAL_DESCRIPTION_MAX_LENGTH),
-                    type = goalType.key,
+                    type = chosenType.key,
                     period = goalPeriod.key,
-                    isYesNo = goalType == GoalType.HABIT && isYesNo,
-                    activityName = if (goalType == GoalType.FITNESS) activityName.trim().take(24) else "",
-                    unit = if (goalType == GoalType.PROJECT) "milestones" else unit,
+                    isYesNo = chosenType == GoalType.HABIT && isYesNo,
+                    activityName = if (chosenType == GoalType.FITNESS) activityName.trim().take(24) else "",
+                    unit = if (chosenType == GoalType.PROJECT) "milestones" else unit,
                     targetAmount = finalTarget,
                     targetCount = finalTarget.toInt().coerceAtLeast(1),
                     startDateMillis = startDateMillis,
@@ -1770,7 +1922,7 @@ fun GoalEditorScreen(
                     iconKey = iconKey,
                     colorKey = colorKey,
                 )
-                onSave(updatedGoal, if (goalType == GoalType.PROJECT) milestones else null)
+                onSave(updatedGoal, if (chosenType == GoalType.PROJECT) milestones else null)
             }
         },
     ) {
@@ -1797,24 +1949,25 @@ fun GoalEditorScreen(
         SelectChipRow(
             label = "Goal type",
             options = GoalType.entries.map { it.label },
-            selected = goalType.label,
+            selected = selectedGoalType?.label.orEmpty(),
             onSelect = { lbl ->
                 val chosen = GoalType.entries.first { it.label == lbl }
                 goalTypeKey = chosen.key
                 when (chosen) {
-                    GoalType.HABIT -> if (habitUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = "times"
-                    GoalType.FITNESS -> {
-                        if (fitnessUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = "reps"
-                        if (activityName.isBlank()) activityName = SwayDefaults.defaultFitnessActivities.first()
-                    }
-                    GoalType.STUDY -> if (studyUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = "lessons"
+                    GoalType.HABIT -> if (habitUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = ""
+                    GoalType.FITNESS -> if (fitnessUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = ""
+                    GoalType.STUDY -> if (studyUnitOptions.none { it.equals(unit, ignoreCase = true) }) unit = ""
                     GoalType.PROJECT -> unit = "milestones"
                 }
             },
+            isRequired = true,
+            isMissingError = showRequiredErrors && goalTypeMissing,
+            bringIntoViewRequester = goalTypeRequester,
         )
 
-        // Type-specific fields only
-        when (goalType) {
+        // Type-specific fields only (Units shown ONLY after a Goal type is chosen)
+        when (selectedGoalType) {
+            null -> Unit
             GoalType.HABIT -> {
                 ToggleSettingRow("Simple yes/no habit", isYesNo) { isYesNo = it }
                 if (!isYesNo) {
@@ -1825,11 +1978,14 @@ fun GoalEditorScreen(
                         onSelect = { unit = it },
                         addChipLabel = "+ Custom",
                         onAddChipClick = { showNewUnitDialogFor = GoalType.HABIT },
+                        isRequired = true,
+                        isMissingError = showRequiredErrors && unitMissing,
+                        bringIntoViewRequester = unitRequester,
                     )
                     OutlinedTextField(
                         value = targetText,
                         onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
-                        label = { Text("Target ($unit)") },
+                        label = { Text(if (unit.isNotBlank()) "Target ($unit)" else "Target") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(16.dp),
@@ -1846,6 +2002,9 @@ fun GoalEditorScreen(
                     onSelect = { activityName = it },
                     addChipLabel = "+ Custom",
                     onAddChipClick = { showNewActivityDialog = true },
+                    isRequired = true,
+                    isMissingError = showRequiredErrors && activityMissing,
+                    bringIntoViewRequester = activityRequester,
                 )
                 SelectChipRow(
                     label = "Unit",
@@ -1854,11 +2013,14 @@ fun GoalEditorScreen(
                     onSelect = { unit = it },
                     addChipLabel = "+ Custom",
                     onAddChipClick = { showNewUnitDialogFor = GoalType.FITNESS },
+                    isRequired = true,
+                    isMissingError = showRequiredErrors && unitMissing,
+                    bringIntoViewRequester = unitRequester,
                 )
                 OutlinedTextField(
                     value = targetText,
                     onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
-                    label = { Text("Target ($unit)") },
+                    label = { Text(if (unit.isNotBlank()) "Target ($unit)" else "Target") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(16.dp),
@@ -1874,11 +2036,14 @@ fun GoalEditorScreen(
                     onSelect = { unit = it },
                     addChipLabel = "+ Custom",
                     onAddChipClick = { showNewUnitDialogFor = GoalType.STUDY },
+                    isRequired = true,
+                    isMissingError = showRequiredErrors && unitMissing,
+                    bringIntoViewRequester = unitRequester,
                 )
                 OutlinedTextField(
                     value = targetText,
                     onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
-                    label = { Text("Target ($unit)") },
+                    label = { Text(if (unit.isNotBlank()) "Target ($unit)" else "Target") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(16.dp),
@@ -1940,7 +2105,7 @@ fun GoalEditorScreen(
                                     milestones = copy
                                 }) { Icon(Icons.Rounded.ArrowDownward, "Move down", tint = colors.onSurfaceMuted, modifier = Modifier.size(18.dp)) }
                             }
-                            IconButton(onClick = { pendingDeleteMilestoneIdx = idx }) {
+                            IconButton(onClick = { haptics.soft(); pendingDeleteMilestoneIdx = idx }) {
                                 Icon(Icons.Rounded.DeleteOutline, "Remove", tint = colors.danger, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -1972,8 +2137,15 @@ fun GoalEditorScreen(
                 modifier = Modifier.weight(1f),
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Active days", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
+        Column(
+            modifier = Modifier.bringIntoViewRequester(daysRequester),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RequiredFieldLabel(
+                label = "Active days",
+                isRequired = true,
+                isMissingError = showRequiredErrors && daysMissing,
+            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 dayChips.forEach { (dow, letter) ->
                     val bit = 1 shl (dow - 1)
@@ -1985,7 +2157,8 @@ fun GoalEditorScreen(
                             .background(if (active) colors.primary else colors.surfaceCard)
                             .border(1.dp, if (active) colors.primary else colors.borderSubtle, CircleShape)
                             .clickable(role = Role.Checkbox) {
-                                activeDaysMask = SwayDefaults.toggleDayBit(activeDaysMask, dow)
+                                haptics.soft()
+                                activeDaysMask = activeDaysMask xor bit
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2061,8 +2234,15 @@ fun GoalEditorScreen(
                 )
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Icon", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
+        Column(
+            modifier = Modifier.bringIntoViewRequester(iconRequester),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RequiredFieldLabel(
+                label = "Icon",
+                isRequired = true,
+                isMissingError = showRequiredErrors && iconMissing,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 icons.forEach { key ->
                     val active = iconKey == key
@@ -2072,7 +2252,10 @@ fun GoalEditorScreen(
                             .clip(CircleShape)
                             .background(if (active) colors.primary else colors.surfaceCard)
                             .border(1.dp, if (active) colors.primary else colors.borderSubtle, CircleShape)
-                            .clickable(role = Role.RadioButton) { iconKey = key },
+                            .clickable(role = Role.RadioButton) {
+                                haptics.soft()
+                                iconKey = key
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

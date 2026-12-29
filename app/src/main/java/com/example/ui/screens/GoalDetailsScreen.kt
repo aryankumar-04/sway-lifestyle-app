@@ -446,7 +446,7 @@ fun GoalDetailsScreen(
                                         Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = colors.onSurfaceMuted, modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                IconButton(onClick = { pendingDeleteMilestone = m }) {
+                                IconButton(onClick = { haptics.soft(); pendingDeleteMilestone = m }) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete milestone", tint = colors.danger, modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -492,7 +492,7 @@ fun GoalDetailsScreen(
                                             }.joinToString(" \u2022 ")
                                             Text(meta, style = SwayTextStyles.bodySm, color = colors.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
-                                        IconButton(onClick = { pendingDeleteLog = log }) {
+                                        IconButton(onClick = { haptics.soft(); pendingDeleteLog = log }) {
                                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete log", tint = colors.danger, modifier = Modifier.size(18.dp))
                                         }
                                     }

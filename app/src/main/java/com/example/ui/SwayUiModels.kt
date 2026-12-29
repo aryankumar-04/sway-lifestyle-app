@@ -15,6 +15,7 @@ import com.example.data.PersistedFocusTimerState
 import com.example.data.SortOrder
 import com.example.data.SwayQuote
 import com.example.data.TaskEntity
+import com.example.data.TasksWeekDayProgress
 import com.example.data.UserSettings
 
 enum class SortTarget {
@@ -207,6 +208,7 @@ data class GoalsUiState(
     val periodGoalsCompleted: Int = 0,
     val periodGoalsTotal: Int = 0,
     val periodAveragePercent: Int = 0,
+    val activityDateMillis: Long = 0L,
     val activityCompletedTasks: Int = 0,
     val activityTotalTasks: Int = 0,
     val activityDayBuckets: List<DayBucket> = emptyList(),
@@ -240,7 +242,11 @@ data class TasksUiState(
     val anytimePending: List<DisplayTaskItem> = emptyList(),
     val completedTasks: List<DisplayTaskItem> = emptyList(),
     val weekBars: List<ChartBarItem> = emptyList(),
+    val weekDayBars: List<TasksWeekDayProgress> = emptyList(),
+    val weekRangeLabel: String = "",
+    val weekOffset: Int = 0,
     val weekTotalFinished: Int = 0,
+    val weekTotalTasks: Int = 0,
     val sortOrder: SortOrder = SortOrder.NEWEST,
 )
 

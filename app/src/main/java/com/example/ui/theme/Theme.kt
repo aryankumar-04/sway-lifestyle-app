@@ -123,9 +123,9 @@ val LightSwayColors = SwayColors(
     danger = DangerRedLight,
     dangerContainer = DangerRedBase.copy(alpha = 0.12f),
     toastSurface = ToastSurfaceLight,
-    toastBorder = ToastTealLight.copy(alpha = 0.45f),
+    toastBorder = Color.Transparent,
     toastText = ToastTextLight,
-    toastAccent = ToastTealLight,
+    toastAccent = ToastMintDark,
     cropViewport = LightCropViewport,
 )
 

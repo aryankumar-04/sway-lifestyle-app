@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,13 +29,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.core.animateFloatAsState
 import com.example.ui.theme.LocalSwayHaptics
@@ -77,9 +83,10 @@ fun TasksScreen(
     uiState: TasksUiState,
     listState: LazyListState,
     onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
+    onSearchClick: (TransformOrigin) -> Unit,
     onMoreClick: () -> Unit,
     onFilterClick: (String) -> Unit,
+    onShiftWeek: (Int) -> Unit,
     onToggleDone: (TaskEntity) -> Unit,
     onTaskClick: (TaskEntity) -> Unit,
     onAddTask: () -> Unit,
@@ -110,12 +117,14 @@ fun TasksScreen(
         ) {
             // Top bar
             item(key = "tasks_header", contentType = "header") {
+                val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
                 SwayTopHeader(
                     onProfileClick = onProfileClick,
                     firstActionIcon = Icons.Rounded.Search,
                     firstActionDescription = stringResource(R.string.cd_search),
-                    onFirstActionClick = onSearchClick,
+                    onFirstActionClick = { onSearchClick(searchOrigin.value) },
                     firstActionTag = "tasks_search_button",
+                    onFirstActionOrigin = { searchOrigin.value = it },
                     secondActionIcon = Icons.Rounded.MoreHoriz,
                     secondActionDescription = stringResource(R.string.cd_more_options),
                     onSecondActionClick = onMoreClick,
@@ -344,8 +353,9 @@ fun TasksScreen(
                 }
             }
 
-            // Weekly Progress Bar Chart (highlights today!)
+            // Weekly Progress Segmented Bar Chart with week navigation
             item(key = "tasks_weekly_progress", contentType = "weekly_chart") {
+                val haptics = LocalSwayHaptics.current
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -358,25 +368,159 @@ fun TasksScreen(
                         )
                         .padding(20.dp),
                 ) {
-                    Text(
-                        text = "Weekly Progress",
-                        style = SwayTextStyles.titleMd,
-                        color = colors.onSurface,
-                    )
-                    Text(
-                        text = "${uiState.weekTotalFinished} ${if (uiState.weekTotalFinished == 1) "task" else "tasks"} finished this week",
-                        style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
-                        color = colors.onSurfaceMuted,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
-                    )
-                    SwayVerticalBarChart(
-                        bars = uiState.weekBars,
-                        barHeight = 58.dp,
-                        barWidth = 14.dp,
-                        spacing = 12.dp,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Weekly Progress",
+                                style = SwayTextStyles.titleMd,
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = "${uiState.weekTotalFinished} of ${uiState.weekTotalTasks} done",
+                                style = SwayTextStyles.bodySm.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onSurfaceMuted,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            IconButton(
+                                onClick = { haptics.soft(); onShiftWeek(-1) },
+                                modifier = Modifier.size(36.dp).testTag("tasks_week_prev"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronLeft,
+                                    contentDescription = "Previous week",
+                                    tint = colors.onSurface,
+                                )
+                            }
+                            Text(
+                                text = uiState.weekRangeLabel,
+                                style = SwayTextStyles.labelSm.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onSurfaceMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            IconButton(
+                                onClick = { haptics.soft(); onShiftWeek(1) },
+                                modifier = Modifier.size(36.dp).testTag("tasks_week_next"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = "Next week",
+                                    tint = colors.onSurface,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    TasksSegmentedWeeklyChart(
+                        days = uiState.weekDayBars,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasksSegmentedWeeklyChart(
+    days: List<com.example.data.TasksWeekDayProgress>,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SwayTheme.colors
+    val trackColor = if (colors.isDark) colors.surfaceRaised else colors.surface
+    val highlightColor = if (colors.isDark) colors.brandPurple else colors.primary
+    val barHeight = 64.dp
+    val barWidth = 14.dp
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        days.forEach { day ->
+            val clampedDone = day.done.coerceIn(0, day.total.coerceAtLeast(0))
+            val todayBorder = if (day.isToday) {
+                Modifier.border(1.5.dp, highlightColor, androidx.compose.foundation.shape.CircleShape)
+            } else {
+                Modifier
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = barWidth, height = barHeight)
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(todayBorder),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    when {
+                        day.total <= 0 -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(trackColor),
+                            )
+                        }
+                        day.total <= 8 -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                // Render top-to-bottom: empty segments on top, colored done segments on bottom.
+                                val emptyCount = (day.total - clampedDone).coerceAtLeast(0)
+                                repeat(day.total) { idx ->
+                                    val isColored = idx >= emptyCount
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(
+                                                if (isColored) colors.barVerticalGradient
+                                                else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(trackColor, trackColor)),
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            val frac = (clampedDone.toFloat() / day.total.toFloat()).coerceIn(0f, 1f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(trackColor),
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                if (frac > 0f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(frac)
+                                            .background(colors.barVerticalGradient, RoundedCornerShape(8.dp)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = day.label,
+                    style = SwayTextStyles.labelSm.copy(
+                        fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    color = if (day.isToday) highlightColor else colors.onSurfaceMuted,
+                )
             }
         }
     }

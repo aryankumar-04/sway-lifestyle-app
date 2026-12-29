@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -90,7 +91,7 @@ fun NotesScreen(
     subRoute: NotesSubRoute,
     listState: LazyListState,
     onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
+    onSearchClick: (TransformOrigin) -> Unit,
     onMoreClick: () -> Unit,
     onOpenSubRoute: (NotesSubRoute) -> Unit,
     onSharedClick: () -> Unit,
@@ -130,6 +131,7 @@ fun NotesScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
+                        haptics.soft()
                         managingNotebook = null
                         deletingNotebook = opt
                     },
@@ -198,12 +200,14 @@ fun NotesScreen(
         ) {
             // Top Bar
             item(key = "notes_header", contentType = "header") {
+                val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
                 SwayTopHeader(
                     onProfileClick = onProfileClick,
                     firstActionIcon = Icons.Rounded.Search,
                     firstActionDescription = stringResource(R.string.cd_search),
-                    onFirstActionClick = onSearchClick,
+                    onFirstActionClick = { onSearchClick(searchOrigin.value) },
                     firstActionTag = "notes_search_button",
+                    onFirstActionOrigin = { searchOrigin.value = it },
                     secondActionIcon = Icons.Rounded.MoreHoriz,
                     secondActionDescription = stringResource(R.string.cd_more_options),
                     onSecondActionClick = onMoreClick,
@@ -314,7 +318,7 @@ fun NotesScreen(
                         title = if (uiState.pinnedNotes.isNotEmpty()) "All notes are pinned" else "No notes here yet",
                         subtitle = "Tap the button below to capture a new note.",
                         actionLabel = "New Note",
-                        onActionClick = { onAddNote("Personal") },
+                        onActionClick = { onAddNote("") },
                     )
                 }
             } else {
@@ -473,16 +477,6 @@ fun NotesScreen(
                     }
                 }
             }
-
-            item(key = "notes_footer", contentType = "footer") {
-                Text(
-                    text = "You're all caught up \u2728",
-                    style = SwayTextStyles.bodySm,
-                    color = colors.onSurfaceMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
         }
     }
 }
@@ -492,7 +486,7 @@ private fun NotesSubScreenContent(
     uiState: NotesUiState,
     subRoute: NotesSubRoute,
     onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
+    onSearchClick: (TransformOrigin) -> Unit,
     onMoreClick: () -> Unit,
     onOpenSubRoute: (NotesSubRoute) -> Unit,
     onNoteClick: (NoteEntity) -> Unit,
@@ -527,7 +521,7 @@ private fun NotesSubScreenContent(
             title = "Shortcuts"
             notesList = uiState.shortcutNotes
             subtitle = "${notesList.size} ${if (notesList.size == 1) "Note" else "Notes"}"
-            preselectNb = "Personal"
+            preselectNb = ""
             emptyIcon = Icons.Rounded.Star
             emptyTitle = "No shortcut notes yet"
             emptySub = "Toggle Add to Shortcut or Pin on a note to keep it handy."
@@ -536,7 +530,7 @@ private fun NotesSubScreenContent(
             title = "Recent"
             notesList = uiState.recentNotesFull
             subtitle = "${notesList.size} ${if (notesList.size == 1) "Note" else "Notes"}"
-            preselectNb = "Personal"
+            preselectNb = ""
             emptyIcon = Icons.Rounded.Schedule
             emptyTitle = "No recent notes yet"
             emptySub = "Notes you create or edit will appear here."
@@ -545,7 +539,7 @@ private fun NotesSubScreenContent(
             title = "Tags"
             notesList = emptyList()
             subtitle = "${uiState.tagCounts.size} ${if (uiState.tagCounts.size == 1) "Tag" else "Tags"}"
-            preselectNb = "Personal"
+            preselectNb = ""
             emptyIcon = Icons.Rounded.Sell
             emptyTitle = "No tags yet"
             emptySub = "Add a tag to any note to organize by topic."
@@ -554,7 +548,7 @@ private fun NotesSubScreenContent(
             title = subRoute.tag
             notesList = uiState.allDisplayNotes.filter { it.note.tag.equals(subRoute.tag, ignoreCase = true) }
             subtitle = "${notesList.size} ${if (notesList.size == 1) "Note" else "Notes"}"
-            preselectNb = "Personal"
+            preselectNb = ""
             emptyIcon = Icons.Rounded.Sell
             emptyTitle = "No notes tagged \"${subRoute.tag}\""
             emptySub = "Assign this tag in the note editor to see notes here."
@@ -577,12 +571,14 @@ private fun NotesSubScreenContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "sub_header", contentType = "header") {
+                val searchOrigin = remember { mutableStateOf(TransformOrigin.Center) }
                 SwayTopHeader(
                     onProfileClick = onProfileClick,
                     firstActionIcon = Icons.Rounded.Search,
                     firstActionDescription = stringResource(R.string.cd_search),
-                    onFirstActionClick = onSearchClick,
+                    onFirstActionClick = { onSearchClick(searchOrigin.value) },
                     firstActionTag = "notes_sub_search_button",
+                    onFirstActionOrigin = { searchOrigin.value = it },
                     secondActionIcon = Icons.Rounded.MoreHoriz,
                     secondActionDescription = stringResource(R.string.cd_more_options),
                     onSecondActionClick = onMoreClick,

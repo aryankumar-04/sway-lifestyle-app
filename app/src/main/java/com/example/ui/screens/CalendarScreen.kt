@@ -325,7 +325,7 @@ fun CalendarScreen(
                         VerticalDivider(color = colors.borderSubtle, thickness = 1.dp)
                         SummaryStatCell(
                             icon = Icons.Rounded.Schedule,
-                            label = "${uiState.focusCount} Focus",
+                            label = "${uiState.focusCount} ${if (uiState.focusCount == 1) "Focus Block" else "Focus Blocks"}",
                             modifier = Modifier.weight(1f).padding(start = 10.dp),
                         )
                     }

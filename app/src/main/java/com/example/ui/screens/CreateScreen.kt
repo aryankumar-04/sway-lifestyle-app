@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -85,6 +86,7 @@ import com.example.ui.components.SwayEmptyCard
 import com.example.ui.components.SwaySectionHeader
 import com.example.ui.components.SwayStripedProgressBar
 import com.example.ui.components.SwayTopHeader
+import com.example.ui.components.rememberOriginTracker
 import com.example.ui.components.swayPressScale
 import com.example.ui.theme.SwayMotion
 import com.example.ui.theme.SwayTextStyles
@@ -135,10 +137,10 @@ fun CreateScreen(
     uiState: CreateUiState,
     listState: LazyListState,
     onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    onNotificationsClick: () -> Unit,
-    onNewNote: () -> Unit,
-    onNewTask: () -> Unit,
+    onSearchClick: (TransformOrigin) -> Unit,
+    onNotificationsClick: (TransformOrigin) -> Unit,
+    onNewNote: (TransformOrigin) -> Unit,
+    onNewTask: (TransformOrigin) -> Unit,
     onNewNotebookNote: () -> Unit,
     onNewEvent: () -> Unit,
     onComingSoon: () -> Unit,
@@ -204,17 +206,21 @@ fun CreateScreen(
         ) {
             // Top bar
             item(key = "create_header", contentType = "header") {
+                val searchOrigin = remember { androidx.compose.runtime.mutableStateOf(TransformOrigin.Center) }
+                val bellOrigin = remember { androidx.compose.runtime.mutableStateOf(TransformOrigin.Center) }
                 SwayTopHeader(
                     onProfileClick = onProfileClick,
                     greetingText = greetingText,
                     firstActionIcon = Icons.Rounded.Search,
                     firstActionDescription = stringResource(R.string.cd_search),
-                    onFirstActionClick = onSearchClick,
+                    onFirstActionClick = { onSearchClick(searchOrigin.value) },
                     firstActionTag = "create_search_button",
+                    onFirstActionOrigin = { searchOrigin.value = it },
                     secondActionIcon = Icons.Rounded.Notifications,
                     secondActionDescription = stringResource(R.string.cd_notifications),
-                    onSecondActionClick = onNotificationsClick,
+                    onSecondActionClick = { onNotificationsClick(bellOrigin.value) },
                     secondActionTag = "create_bell_button",
+                    onSecondActionOrigin = { bellOrigin.value = it },
                 )
             }
 
@@ -273,56 +279,58 @@ fun CreateScreen(
                 }
             }
 
-            // Profile Setup Banner
-            item(key = "create_profile_banner", contentType = "profile_banner") {
-                val pct = uiState.profileProgressPercent
-                val interactionSource = remember { MutableInteractionSource() }
-                val pressed by interactionSource.collectIsPressedAsState()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .swayPressScale(pressed)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surfaceCard)
-                        .border(
-                            width = if (colors.isDark) 1.dp else 0.dp,
-                            color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
-                            shape = RoundedCornerShape(24.dp),
-                        )
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = androidx.compose.material3.ripple(bounded = true),
-                            role = Role.Button,
-                            onClick = onProfileClick,
-                        )
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (pct >= 100) "All Set!" else "Complete Your",
-                            style = SwayTextStyles.titleMd,
-                            color = colors.onSurface,
-                        )
-                        Text(
-                            text = if (pct >= 100) "Sway Workspace Ready" else "Profile Setup",
-                            style = SwayTextStyles.bodySm,
-                            color = colors.onSurfaceMuted,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.width(126.dp),
+            // Profile Setup Banner (hidden at 100%, reappears if photo, name, or description is removed)
+            if (uiState.profileProgressPercent < 100) {
+                item(key = "create_profile_banner", contentType = "profile_banner") {
+                    val pct = uiState.profileProgressPercent
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .swayPressScale(pressed)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.surfaceCard)
+                            .border(
+                                width = if (colors.isDark) 1.dp else 0.dp,
+                                color = if (colors.isDark) colors.borderSubtle else Color.Transparent,
+                                shape = RoundedCornerShape(24.dp),
+                            )
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = androidx.compose.material3.ripple(bounded = true),
+                                role = Role.Button,
+                                onClick = onProfileClick,
+                            )
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        SwayStripedProgressBar(progress = uiState.profileProgress, height = 12.dp)
-                        Text(
-                            text = "$pct% Done",
-                            style = SwayTextStyles.labelSm.copy(fontFeatureSettings = "tnum"),
-                            color = colors.onSurface,
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Complete Your",
+                                style = SwayTextStyles.titleMd,
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = "Profile Setup",
+                                style = SwayTextStyles.bodySm,
+                                color = colors.onSurfaceMuted,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.width(126.dp),
+                        ) {
+                            SwayStripedProgressBar(progress = uiState.profileProgress, height = 12.dp)
+                            Text(
+                                text = "$pct% Done",
+                                style = SwayTextStyles.labelSm.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onSurface,
+                            )
+                        }
                     }
                 }
             }
@@ -587,16 +595,19 @@ private fun HeroCreateTile(
     subtitle: String,
     title: String,
     backgroundColor: Color,
-    onClick: () -> Unit,
+    onClick: (TransformOrigin) -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
     art: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val tileOrigin = remember { androidx.compose.runtime.mutableStateOf(TransformOrigin.Center) }
+    val (originMod, captureOrigin) = rememberOriginTracker { tileOrigin.value = it }
 
     Box(
         modifier = modifier
+            .then(originMod)
             .testTag(testTag)
             .swayPressScale(pressed)
             .heightIn(min = 156.dp)
@@ -606,7 +617,10 @@ private fun HeroCreateTile(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    captureOrigin()
+                    onClick(tileOrigin.value)
+                },
             )
             .padding(16.dp),
     ) {

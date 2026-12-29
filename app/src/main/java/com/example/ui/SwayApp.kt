@@ -248,6 +248,8 @@ fun SwayApp(
         var notesSubRoute by remember { mutableStateOf<NotesSubRoute>(NotesSubRoute.Root) }
         var notesBackProgress by remember { mutableFloatStateOf(0f) }
         var settingsBackProgress by remember { mutableFloatStateOf(0f) }
+        var overlayBackProgress by remember { mutableFloatStateOf(0f) }
+        var overlayOrigin by remember { mutableStateOf<TransformOrigin?>(null) }
         var editorOpenedFromFab by remember { mutableStateOf(false) }
 
         val swayHaptics = rememberSwayHaptics(chromeState.settings.hapticsEnabled)
@@ -423,9 +425,34 @@ fun SwayApp(
             }
         }
 
+        // Predictive back for overlays opened from a tapped element (Search, Reminders, New Note/Task cards).
+        val insideOriginOverlay = activeOverlay != null &&
+            overlayOrigin != null &&
+            (
+                activeOverlay is ActiveOverlay.Search ||
+                    activeOverlay is ActiveOverlay.UpcomingReminders ||
+                    (activeOverlay as? ActiveOverlay.EditNote)?.isNew == true ||
+                    (activeOverlay as? ActiveOverlay.EditTask)?.isNew == true
+                ) &&
+            pendingCropPhotoUri == null &&
+            activeSheet == null &&
+            !imeVisible
+
+        PredictiveBackHandler(enabled = insideOriginOverlay) { progress ->
+            try {
+                progress.collect { event ->
+                    overlayBackProgress = event.progress
+                }
+                overlayBackProgress = 0f
+                activeOverlay = null
+            } catch (_: CancellationException) {
+                overlayBackProgress = 0f
+            }
+        }
+
         // System back handler for everything else
         BackHandler(
-            enabled = !insideNotesSub && !insideSettings && (imeVisible || activeSheet != null || activeOverlay != null || pendingCropPhotoUri != null || selectedTab != SwayTab.CREATE),
+            enabled = !insideNotesSub && !insideSettings && !insideOriginOverlay && (imeVisible || activeSheet != null || activeOverlay != null || pendingCropPhotoUri != null || selectedTab != SwayTab.CREATE),
         ) {
             when {
                 imeVisible -> {
@@ -443,6 +470,7 @@ fun SwayApp(
             { title: String, body: String, notebook: String, tag: String, colorKey: String ->
                 navGuard.run {
                     editorOpenedFromFab = false
+                    overlayOrigin = null
                     swayHaptics.soft()
                     activeOverlay = ActiveOverlay.EditNote(
                         note = NoteEntity(
@@ -458,10 +486,31 @@ fun SwayApp(
             }
         }
 
+        val openNewNoteFromCard = remember(navGuard) {
+            { origin: TransformOrigin ->
+                navGuard.run {
+                    editorOpenedFromFab = false
+                    overlayOrigin = origin
+                    swayHaptics.soft()
+                    activeOverlay = ActiveOverlay.EditNote(
+                        note = NoteEntity(
+                            title = "",
+                            body = "",
+                            notebook = "",
+                            tag = "",
+                            colorKey = "lavender",
+                        ),
+                        isNew = true,
+                    )
+                }
+            }
+        }
+
         val openNewNoteFromFab = remember(navGuard) {
             { notebook: String ->
                 navGuard.run {
                     editorOpenedFromFab = true
+                    overlayOrigin = null
                     activeOverlay = ActiveOverlay.EditNote(
                         note = NoteEntity(title = "", body = "", notebook = notebook, tag = "", colorKey = "lavender"),
                         isNew = true,
@@ -474,14 +523,39 @@ fun SwayApp(
             {
                 navGuard.run {
                     editorOpenedFromFab = false
+                    overlayOrigin = null
                     swayHaptics.soft()
                     activeOverlay = ActiveOverlay.EditTask(
                         task = TaskEntity(
                             title = "",
                             dueDateMillis = chromeState.todayStartMillis,
                             dueTimeMinutes = null,
-                            tag = "Medium",
+                            status = "",
+                            tag = "",
                             colorKey = "lavender",
+                            reminderOffsetMinutes = null,
+                        ),
+                        isNew = true,
+                    )
+                }
+            }
+        }
+
+        val openNewTaskFromCard = remember(navGuard, chromeState.todayStartMillis) {
+            { origin: TransformOrigin ->
+                navGuard.run {
+                    editorOpenedFromFab = false
+                    overlayOrigin = origin
+                    swayHaptics.soft()
+                    activeOverlay = ActiveOverlay.EditTask(
+                        task = TaskEntity(
+                            title = "",
+                            dueDateMillis = chromeState.todayStartMillis,
+                            dueTimeMinutes = null,
+                            status = "",
+                            tag = "",
+                            colorKey = "lavender",
+                            reminderOffsetMinutes = null,
                         ),
                         isNew = true,
                     )
@@ -493,13 +567,16 @@ fun SwayApp(
             {
                 navGuard.run {
                     editorOpenedFromFab = true
+                    overlayOrigin = null
                     activeOverlay = ActiveOverlay.EditTask(
                         task = TaskEntity(
                             title = "",
                             dueDateMillis = chromeState.todayStartMillis,
                             dueTimeMinutes = null,
-                            tag = "Medium",
+                            status = "",
+                            tag = "",
                             colorKey = "lavender",
+                            reminderOffsetMinutes = null,
                         ),
                         isNew = true,
                     )
@@ -511,6 +588,7 @@ fun SwayApp(
             {
                 navGuard.run {
                     editorOpenedFromFab = false
+                    overlayOrigin = null
                     swayHaptics.soft()
                     activeOverlay = ActiveOverlay.EditEvent(
                         event = EventEntity(
@@ -530,6 +608,7 @@ fun SwayApp(
             {
                 navGuard.run {
                     editorOpenedFromFab = true
+                    overlayOrigin = null
                     activeOverlay = ActiveOverlay.EditEvent(
                         event = EventEntity(
                             title = "",
@@ -548,12 +627,18 @@ fun SwayApp(
             {
                 navGuard.run {
                     editorOpenedFromFab = false
+                    overlayOrigin = null
                     swayHaptics.soft()
                     activeOverlay = ActiveOverlay.EditGoal(
                         goal = GoalEntity(
                             title = "",
-                            iconKey = "school",
+                            iconKey = "",
                             colorKey = "lavender",
+                            type = "",
+                            unit = "",
+                            activityName = "",
+                            activeDaysMask = 0,
+                            isReminderEnabled = false,
                             currentCount = 0,
                             targetCount = 10,
                             targetAmount = 10.0,
@@ -569,11 +654,17 @@ fun SwayApp(
             {
                 navGuard.run {
                     editorOpenedFromFab = true
+                    overlayOrigin = null
                     activeOverlay = ActiveOverlay.EditGoal(
                         goal = GoalEntity(
                             title = "",
-                            iconKey = "school",
+                            iconKey = "",
                             colorKey = "lavender",
+                            type = "",
+                            unit = "",
+                            activityName = "",
+                            activeDaysMask = 0,
+                            isReminderEnabled = false,
                             currentCount = 0,
                             targetCount = 10,
                             targetAmount = 10.0,
@@ -589,6 +680,7 @@ fun SwayApp(
             { entry: ActivityEntry ->
                 navGuard.run {
                     editorOpenedFromFab = false
+                    overlayOrigin = null
                     swayHaptics.soft()
                     when (entry.type) {
                         ActivityType.NOTE -> viewModel.findNoteById(entry.entityId)?.let {
@@ -617,12 +709,52 @@ fun SwayApp(
                 }
             }
         }
-        val openSearchOverlay = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.Search } } }
+        val openSearchOverlay: (TransformOrigin) -> Unit = remember(navGuard) {
+            { origin ->
+                navGuard.run {
+                    editorOpenedFromFab = false
+                    overlayOrigin = origin
+                    activeOverlay = ActiveOverlay.Search
+                }
+            }
+        }
         val openFocusSheet = remember(navGuard) { { navGuard.run { setActiveSheet(ActiveSheet.FOCUS_TIME) } } }
-        val openAllActivity = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.AllActivity } } }
-        val openAllGoals = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.AllGoals } } }
-        val openUpcomingEvents = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.UpcomingEvents } } }
-        val openReminders = remember(navGuard) { { navGuard.run { activeOverlay = ActiveOverlay.UpcomingReminders } } }
+        val openAllActivity = remember(navGuard) {
+            {
+                navGuard.run {
+                    editorOpenedFromFab = false
+                    overlayOrigin = null
+                    activeOverlay = ActiveOverlay.AllActivity
+                }
+            }
+        }
+        val openAllGoals = remember(navGuard) {
+            {
+                navGuard.run {
+                    editorOpenedFromFab = false
+                    overlayOrigin = null
+                    activeOverlay = ActiveOverlay.AllGoals
+                }
+            }
+        }
+        val openUpcomingEvents = remember(navGuard) {
+            {
+                navGuard.run {
+                    editorOpenedFromFab = false
+                    overlayOrigin = null
+                    activeOverlay = ActiveOverlay.UpcomingEvents
+                }
+            }
+        }
+        val openReminders: (TransformOrigin) -> Unit = remember(navGuard) {
+            { origin ->
+                navGuard.run {
+                    editorOpenedFromFab = false
+                    overlayOrigin = origin
+                    activeOverlay = ActiveOverlay.UpcomingReminders
+                }
+            }
+        }
         val showComingSoon = remember(viewModel) { { viewModel.showComingSoon() } }
 
         val bottomChromeVisible = activeOverlay == null && !showSettings && pendingCropPhotoUri == null && chromeState.settings.hasCompletedOnboarding && !imeVisible
@@ -734,9 +866,9 @@ fun SwayApp(
                                             onProfileClick = openSettings,
                                             onSearchClick = openSearchOverlay,
                                             onNotificationsClick = openReminders,
-                                            onNewNote = { openNewNote("", "", "Personal", "", "lavender") },
-                                            onNewTask = openNewTask,
-                                            onNewNotebookNote = { openNewNote("", "", "Work", "", "pink") },
+                                            onNewNote = openNewNoteFromCard,
+                                            onNewTask = openNewTaskFromCard,
+                                            onNewNotebookNote = { openNewNote("", "", "", "", "lavender") },
                                             onNewEvent = openNewEvent,
                                             onComingSoon = showComingSoon,
                                             onActivityClick = openActivity,
@@ -769,7 +901,7 @@ fun SwayApp(
                                                 onMoreClick = { navGuard.run { setActiveSheet(ActiveSheet.SORT_NOTES) } },
                                                 onOpenSubRoute = { route -> notesSubRoute = route },
                                                 onSharedClick = showComingSoon,
-                                                onNoteClick = { note -> navGuard.run { activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
+                                                onNoteClick = { note -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
                                                 onAddNote = { preselectNb -> openNewNote("", "", preselectNb, "", "lavender") },
                                                 onRenameNotebook = viewModel::renameNotebook,
                                                 onDeleteNotebook = viewModel::deleteNotebook,
@@ -800,7 +932,7 @@ fun SwayApp(
                                             onSeeAllGoals = openAllGoals,
                                             onAddGoal = openNewGoal,
                                             onFocusCardClick = openFocusSheet,
-                                            onDateJumpClick = { navGuard.run { animateToTab(SwayTab.CALENDAR) } },
+                                            onActivityDateChange = viewModel::selectGoalActivityDate,
                                             contentPadding = innerPadding,
                                         )
                                     }
@@ -814,8 +946,9 @@ fun SwayApp(
                                             onSearchClick = openSearchOverlay,
                                             onMoreClick = { navGuard.run { setActiveSheet(ActiveSheet.SORT_TASKS) } },
                                             onFilterClick = viewModel::selectTaskFilterKey,
+                                            onShiftWeek = viewModel::shiftTasksWeek,
                                             onToggleDone = viewModel::toggleTaskDone,
-                                            onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                            onTaskClick = { task -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
                                             onAddTask = openNewTask,
                                             contentPadding = innerPadding,
                                         )
@@ -829,8 +962,8 @@ fun SwayApp(
                                             onProfileClick = openSettings,
                                             onMoreClick = { navGuard.run { setActiveSheet(ActiveSheet.SORT_CALENDAR) } },
                                             onSelectDay = viewModel::selectCalendarDay,
-                                            onEventClick = { event -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
-                                            onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                            onEventClick = { event -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
+                                            onTaskClick = { task -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
                                             onSeeAllUpcoming = openUpcomingEvents,
                                             onAddEvent = openNewEvent,
                                             contentPadding = innerPadding,
@@ -848,7 +981,7 @@ fun SwayApp(
                                 !(selectedTab == SwayTab.NOTES && notesSubRoute == NotesSubRoute.Tags)
 
                             if (showFab) {
-                                val activeNotesNb = (notesSubRoute as? NotesSubRoute.Notebook)?.name ?: "Personal"
+                                val activeNotesNb = (notesSubRoute as? NotesSubRoute.Notebook)?.name ?: ""
                                 val (fabIcon, fabCd, fabAction) = when (selectedTab) {
                                     SwayTab.NOTES -> Triple(
                                         Icons.AutoMirrored.Rounded.NoteAdd,
@@ -1009,33 +1142,46 @@ fun SwayApp(
                                 }
                             }
 
-                            // Unified 280ms transition family for editors (growing from FAB when opened via FAB),
-                            // search, sub-screens, and detail views.
+                            // Unified 280ms transition family expanding from the exact tapped element bounds
+                            // (search icon, bell icon, New Note/Task cards, or FAB) and shrinking back into it.
                             val fabOrigin = TransformOrigin(0.88f, 0.86f)
                             AnimatedContent(
                                 targetState = activeOverlay,
                                 transitionSpec = {
-                                    val fabCandidate = targetState ?: initialState
-                                    val useFabOrigin = editorOpenedFromFab && (
-                                        fabCandidate is ActiveOverlay.EditNote ||
-                                            fabCandidate is ActiveOverlay.EditTask ||
-                                            fabCandidate is ActiveOverlay.EditEvent ||
-                                            fabCandidate is ActiveOverlay.EditGoal
+                                    val candidate = targetState ?: initialState
+                                    val explicitOrigin = overlayOrigin
+                                    val useFabOrigin = explicitOrigin == null && editorOpenedFromFab && (
+                                        candidate is ActiveOverlay.EditNote ||
+                                            candidate is ActiveOverlay.EditTask ||
+                                            candidate is ActiveOverlay.EditEvent ||
+                                            candidate is ActiveOverlay.EditGoal
                                         )
-                                    val origin = if (useFabOrigin) fabOrigin else TransformOrigin.Center
+                                    val origin = explicitOrigin ?: if (useFabOrigin) fabOrigin else TransformOrigin.Center
+                                    val hasElementOrigin = explicitOrigin != null || useFabOrigin
                                     val enter = scaleIn(
-                                        initialScale = if (useFabOrigin) 0.76f else 0.94f,
+                                        initialScale = if (hasElementOrigin) 0.82f else 0.94f,
                                         transformOrigin = origin,
                                         animationSpec = scaleSpec,
                                     ) + fadeIn(animationSpec = fadeSpec)
                                     val exit = scaleOut(
-                                        targetScale = if (useFabOrigin) 0.84f else 0.96f,
+                                        targetScale = if (hasElementOrigin) 0.82f else 0.96f,
                                         transformOrigin = origin,
                                         animationSpec = scaleSpec,
                                     ) + fadeOut(animationSpec = fadeSpec)
                                     enter togetherWith exit
                                 },
                                 label = "overlay_transition",
+                                modifier = Modifier.graphicsLayer {
+                                    val bp = overlayBackProgress
+                                    val origin = overlayOrigin
+                                    if (bp > 0f && origin != null) {
+                                        val s = 1f - bp * 0.12f
+                                        scaleX = s
+                                        scaleY = s
+                                        transformOrigin = origin
+                                        alpha = 1f - bp * 0.20f
+                                    }
+                                },
                             ) { ov ->
                                 when (ov) {
                                 null -> Unit
@@ -1049,10 +1195,10 @@ fun SwayApp(
                                         imeVisible = imeVisible,
                                         onQueryChange = viewModel::updateSearchQuery,
                                         onFilterChange = viewModel::updateSearchFilter,
-                                        onNoteClick = { note -> navGuard.run { activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
-                                        onTaskClick = { task -> navGuard.run { activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
-                                        onEventClick = { event -> navGuard.run { activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
-                                        onGoalClick = { goal -> navGuard.run { activeOverlay = ActiveOverlay.GoalDetails(goal.id) } },
+                                        onNoteClick = { note -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditNote(note, isNew = false) } },
+                                        onTaskClick = { task -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditTask(task, isNew = false) } },
+                                        onEventClick = { event -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.EditEvent(event, isNew = false) } },
+                                        onGoalClick = { goal -> navGuard.run { overlayOrigin = null; activeOverlay = ActiveOverlay.GoalDetails(goal.id) } },
                                         onBack = { activeOverlay = null },
                                     )
                                 }
@@ -1100,6 +1246,7 @@ fun SwayApp(
                                         reminders = reminders,
                                         contentPadding = overlayPadding,
                                         onItemClick = { item ->
+                                            overlayOrigin = null
                                             when (item.type) {
                                                 SwayAlarmScheduler.TARGET_TASK -> viewModel.findTaskById(item.entityId)?.let {
                                                     activeOverlay = ActiveOverlay.EditTask(it, isNew = false)
@@ -1128,13 +1275,11 @@ fun SwayApp(
                                             },
                                             onAddLog = { amt, note -> viewModel.addGoalLog(summary.goal.id, amt, note) },
                                             onDeleteLog = { log ->
-                                                swayHaptics.hard()
                                                 viewModel.deleteGoalLog(log)
                                             },
                                             onAddMilestone = { title -> viewModel.addMilestone(summary.goal.id, title) },
                                             onToggleMilestone = viewModel::toggleMilestone,
                                             onDeleteMilestone = { m ->
-                                                swayHaptics.hard()
                                                 viewModel.deleteMilestone(m)
                                             },
                                             onSwapMilestones = viewModel::swapMilestones,
@@ -1153,9 +1298,9 @@ fun SwayApp(
                                     onAddCustomOption = viewModel::addCustomOption,
                                     onRenameNotebook = viewModel::renameNotebook,
                                     onDeleteNotebook = viewModel::deleteNotebook,
+                                    onValidationError = viewModel::showError,
                                     onSave = { note -> viewModel.saveNote(note) { activeOverlay = null } },
                                     onDelete = { note ->
-                                        swayHaptics.hard()
                                         viewModel.deleteNote(note)
                                         activeOverlay = null
                                     },
@@ -1171,9 +1316,9 @@ fun SwayApp(
                                     onAddCustomOption = viewModel::addCustomOption,
                                     onDeleteCustomStatus = viewModel::deleteCustomTaskStatus,
                                     onRequestNotificationPermission = requestNotificationPermission,
+                                    onValidationError = viewModel::showError,
                                     onSave = { task -> viewModel.saveTask(task) { activeOverlay = null } },
                                     onDelete = { task ->
-                                        swayHaptics.hard()
                                         viewModel.deleteTask(task)
                                         activeOverlay = null
                                     },
@@ -1193,7 +1338,6 @@ fun SwayApp(
                                         }
                                     },
                                     onDelete = { event ->
-                                        swayHaptics.hard()
                                         viewModel.deleteEvent(event)
                                         activeOverlay = null
                                     },
@@ -1211,11 +1355,11 @@ fun SwayApp(
                                     is24Hour = chromeState.effectiveIs24Hour,
                                     onAddCustomOption = viewModel::addCustomOption,
                                     onRequestNotificationPermission = requestNotificationPermission,
+                                    onValidationError = viewModel::showError,
                                     onSave = { goal, milestones ->
                                         viewModel.saveGoal(goal, milestones) { activeOverlay = null }
                                     },
                                     onDelete = { goal ->
-                                        swayHaptics.hard()
                                         viewModel.deleteGoal(goal)
                                         activeOverlay = null
                                     },
@@ -1269,7 +1413,7 @@ fun SwayApp(
             when (activeSheet) {
                 null -> Unit
                 ActiveSheet.QUICK_CREATE -> QuickCreateSheet(
-                    onCreateNote = { openNewNote("", "", "Personal", "", "lavender") },
+                    onCreateNote = { openNewNote("", "", "", "", "lavender") },
                     onCreateTask = openNewTask,
                     onCreateEvent = openNewEvent,
                     onCreateGoal = openNewGoal,
@@ -1314,7 +1458,6 @@ fun SwayApp(
                         onStopTimer = viewModel::stopFocusTimer,
                         onLogManual = viewModel::logFocusManual,
                         onDeleteSession = { session ->
-                            swayHaptics.hard()
                             viewModel.deleteFocusSession(session)
                         },
                         onDismiss = { setActiveSheet(null) },

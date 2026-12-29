@@ -10,6 +10,8 @@ data class AchievementState(
     val completedTaskCount: Int,
     val totalFocusMinutes: Int,
     val earlyBirdTaskCount: Int = 0,
+    val earlyBirdDaysCount: Int = earlyBirdTaskCount,
+    val goalTargetsReachedCount: Int = completedTaskCount,
 ) {
     fun toPersisted(): PersistedAchievements = PersistedAchievements(
         earlyBirdUnlocked = earlyBirdUnlocked,
@@ -23,6 +25,25 @@ data class DayBucket(
     val label: String,
     val count: Int,
     val colorKey: String,
+    val totalCount: Int = 0,
+)
+
+@Immutable
+data class TasksWeekDayProgress(
+    val label: String,
+    val done: Int,
+    val total: Int,
+    val isToday: Boolean,
+)
+
+@Immutable
+data class TasksWeeklyProgress(
+    val weekStartMillis: Long,
+    val weekEndMillis: Long,
+    val dateRangeLabel: String,
+    val totalDone: Int,
+    val totalTasks: Int,
+    val days: List<TasksWeekDayProgress>,
 )
 
 @Immutable
@@ -60,7 +81,8 @@ data class GoalProgressSummary(
  */
 object SwayStats {
 
-    const val TASK_MASTER_THRESHOLD = 50
+    const val EARLY_BIRD_DAYS_THRESHOLD = 5
+    const val TASK_MASTER_THRESHOLD = 20
     const val DEEP_FOCUS_THRESHOLD_MINUTES = 600 // 10 hours
 
     fun computeProgressFraction(completed: Int, total: Int): Float {
@@ -71,6 +93,105 @@ object SwayStats {
     fun computeProgressFraction(completed: Double, total: Double): Float {
         if (total <= 0.0) return 0f
         return (completed / total).toFloat().coerceIn(0f, 1f)
+    }
+
+    /**
+     * Goal-only active days set across logged goal progress, completed milestones, and saved focus sessions.
+     * Tasks do NOT affect Goals streaks.
+     */
+    fun goalActivityDayStarts(
+        goalLogs: List<GoalLogEntity>,
+        goalMilestones: List<GoalMilestoneEntity>,
+        focusSessions: List<FocusSessionEntity>,
+    ): Set<Long> {
+        val days = mutableSetOf<Long>()
+        goalLogs.forEach { log ->
+            if (log.amount > 0.0) {
+                days.add(DateUtils.startOfDayMillis(log.dateMillis))
+            }
+        }
+        goalMilestones.forEach { m ->
+            if (m.isDone && m.completedAt != null) {
+                days.add(DateUtils.startOfDayMillis(m.completedAt))
+            }
+        }
+        focusSessions.forEach { session ->
+            if (session.durationMinutes > 0) {
+                days.add(DateUtils.startOfDayMillis(session.dateMillis))
+            }
+        }
+        return days
+    }
+
+    /** Returns whether [goal] is scheduled/active on [dayStartMillis]. */
+    fun isGoalActiveOnDay(goal: GoalEntity, dayStartMillis: Long): Boolean {
+        val startRef = if (goal.startDateMillis > 0L) goal.startDateMillis else goal.createdAt
+        val startDay = DateUtils.startOfDayMillis(startRef)
+        if (dayStartMillis < startDay) return false
+        val endDay = goal.endDateMillis?.let { DateUtils.startOfDayMillis(it) }
+        if (endDay != null && dayStartMillis > endDay) return false
+        val cleanMask = goal.activeDaysMask and ALL_DAYS_MASK
+        if (cleanMask == 0) return false
+        return SwayDefaults.isDayActive(cleanMask, dayStartMillis)
+    }
+
+    /**
+     * Whether [goal] counts as completed on [dayStartMillis]:
+     * - Daily goals: log sum on that day meets target (or yes/no >= 1)
+     * - Other goals (Weekly / Monthly / One-time / Project): any progress or milestone logged that day
+     */
+    fun isGoalCompletedOnDay(
+        goal: GoalEntity,
+        logsForGoal: List<GoalLogEntity>,
+        milestonesForGoal: List<GoalMilestoneEntity>,
+        dayStartMillis: Long,
+    ): Boolean {
+        return when {
+            goal.goalType == GoalType.PROJECT -> {
+                val hasMilestoneDoneToday = milestonesForGoal.any { m ->
+                    m.isDone && m.completedAt != null && DateUtils.startOfDayMillis(m.completedAt) == dayStartMillis
+                }
+                val hasLogToday = logsForGoal.any { log ->
+                    log.amount > 0.0 && DateUtils.startOfDayMillis(log.dateMillis) == dayStartMillis
+                }
+                hasMilestoneDoneToday || hasLogToday
+            }
+            goal.goalPeriod == GoalPeriod.DAILY -> {
+                val target = if (goal.goalType == GoalType.HABIT && goal.isYesNo) 1.0 else goal.effectiveTarget
+                val sumToday = logsForGoal
+                    .filter { DateUtils.startOfDayMillis(it.dateMillis) == dayStartMillis }
+                    .sumOf { it.amount }
+                sumToday >= target
+            }
+            else -> logsForGoal.any { log ->
+                log.amount > 0.0 && DateUtils.startOfDayMillis(log.dateMillis) == dayStartMillis
+            }
+        }
+    }
+
+    /**
+     * Goal streak: consecutive days with progress or focus logged.
+     * Days with NO active goal do not break it. Today does not break it until it ends.
+     */
+    fun computeGoalBasedStreakDays(
+        activityDays: Set<Long>,
+        goals: List<GoalEntity>,
+        todayStartMillis: Long = DateUtils.startOfDayMillis(),
+    ): Int {
+        if (activityDays.isEmpty()) return 0
+        val earliestActivity = activityDays.minOrNull() ?: return 0
+        var streak = 0
+        var cursor = todayStartMillis
+        while (cursor >= earliestActivity) {
+            when {
+                activityDays.contains(cursor) -> streak++
+                cursor == todayStartMillis -> Unit // Today doesn't break the streak until it ends.
+                goals.none { isGoalActiveOnDay(it, cursor) } -> Unit // Days with no active goal don't break it.
+                else -> break
+            }
+            cursor = DateUtils.addDays(cursor, -1)
+        }
+        return streak
     }
 
     /**
@@ -246,10 +367,10 @@ object SwayStats {
         }
         val (curStreak, bestStreak) = computeGoalStreaks(loggedDays, goal.activeDaysMask, todayStartMillis)
 
-        // Projects stay visible across Daily/Weekly/Monthly tabs until complete.
-        // One-time goals remain visible across all period tabs; periodic goals match the selected tab.
+        // Project and One-time goals show in all three period tabs (Daily / Weekly / Monthly).
+        // Periodic goals match the selected tab.
         val isVisibleInPeriod = when {
-            goal.goalType == GoalType.PROJECT -> !isComplete || goal.goalPeriod == selectedFilterPeriod
+            goal.goalType == GoalType.PROJECT -> true
             goal.goalPeriod == GoalPeriod.ONE_TIME -> true
             else -> goal.goalPeriod == selectedFilterPeriod
         }
@@ -291,7 +412,162 @@ object SwayStats {
     }
 
     /**
-     * Keeps existing Sway v1.0.1 achievement rules:
+     * Goals-only achievements:
+     * - Early Bird: progress logged before 9 AM on 5 distinct days
+     * - Task Master: goal targets reached 20 times (once per goal per period)
+     * - Deep Focus: 600 focus minutes (10 hours)
+     * Unlocked badges stay unlocked forever via [persisted].
+     */
+    fun computeGoalAchievements(
+        goals: List<GoalEntity>,
+        goalLogs: List<GoalLogEntity>,
+        goalMilestones: List<GoalMilestoneEntity>,
+        totalFocusMinutes: Int,
+        weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+        persisted: PersistedAchievements = PersistedAchievements(),
+    ): AchievementState {
+        val earlyBirdDays = mutableSetOf<Long>()
+        goalLogs.forEach { log ->
+            if (log.amount > 0.0 && DateUtils.hourOfDay(log.createdAt) < 9) {
+                earlyBirdDays.add(DateUtils.startOfDayMillis(log.dateMillis))
+            }
+        }
+        goalMilestones.forEach { m ->
+            if (m.isDone && m.completedAt != null && DateUtils.hourOfDay(m.completedAt) < 9) {
+                earlyBirdDays.add(DateUtils.startOfDayMillis(m.completedAt))
+            }
+        }
+
+        val logsByGoal = goalLogs.groupBy { it.goalId }
+        val msByGoal = goalMilestones.groupBy { it.goalId }
+        var targetsReached = 0
+        goals.forEach { goal ->
+            val gLogs = logsByGoal[goal.id].orEmpty().filter { it.amount > 0.0 }
+            val gMs = msByGoal[goal.id].orEmpty()
+            val target = if (goal.goalType == GoalType.HABIT && goal.isYesNo) 1.0 else goal.effectiveTarget
+            when {
+                goal.goalType == GoalType.PROJECT -> {
+                    if (gMs.isNotEmpty() && gMs.all { it.isDone }) targetsReached++
+                }
+                goal.goalPeriod == GoalPeriod.DAILY -> {
+                    val byDay = gLogs.groupBy { DateUtils.startOfDayMillis(it.dateMillis) }
+                    targetsReached += byDay.count { (_, list) -> list.sumOf { it.amount } >= target }
+                }
+                goal.goalPeriod == GoalPeriod.WEEKLY -> {
+                    val byWeek = gLogs.groupBy { DateUtils.startOfWeek(it.dateMillis, weekStartDay) }
+                    targetsReached += byWeek.count { (_, list) -> list.sumOf { it.amount } >= target }
+                }
+                goal.goalPeriod == GoalPeriod.MONTHLY -> {
+                    val byMonth = gLogs.groupBy { DateUtils.startOfMonth(it.dateMillis) }
+                    targetsReached += byMonth.count { (_, list) -> list.sumOf { it.amount } >= target }
+                }
+                goal.goalPeriod == GoalPeriod.ONE_TIME -> {
+                    if (gLogs.sumOf { it.amount } >= target) targetsReached++
+                }
+            }
+        }
+
+        val earlyCount = earlyBirdDays.size
+        return AchievementState(
+            earlyBirdUnlocked = persisted.earlyBirdUnlocked || earlyCount >= EARLY_BIRD_DAYS_THRESHOLD,
+            taskMasterUnlocked = persisted.taskMasterUnlocked || targetsReached >= TASK_MASTER_THRESHOLD,
+            deepFocusUnlocked = persisted.deepFocusUnlocked || totalFocusMinutes >= DEEP_FOCUS_THRESHOLD_MINUTES,
+            completedTaskCount = targetsReached,
+            totalFocusMinutes = totalFocusMinutes,
+            earlyBirdTaskCount = earlyCount,
+            earlyBirdDaysCount = earlyCount,
+            goalTargetsReachedCount = targetsReached,
+        )
+    }
+
+    /**
+     * Daily Activity stats computed ONLY from Goals and logged progress:
+     * - For [selectedDateMillis]: Total = goals active that day; Completed = Daily goals meeting target
+     *   + other goals with progress logged that day.
+     * - Weekday buckets for the week containing [selectedDateMillis] use the exact same per-day rule.
+     */
+    fun computeGoalDailyActivityStats(
+        goals: List<GoalEntity>,
+        goalLogs: List<GoalLogEntity>,
+        goalMilestones: List<GoalMilestoneEntity>,
+        selectedDateMillis: Long,
+        weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    ): Triple<Int, Int, List<DayBucket>> {
+        val selectedDay = DateUtils.startOfDayMillis(selectedDateMillis)
+        val logsByGoal = goalLogs.groupBy { it.goalId }
+        val msByGoal = goalMilestones.groupBy { it.goalId }
+
+        fun countsForDay(dayStart: Long): Pair<Int, Int> {
+            val active = goals.filter { isGoalActiveOnDay(it, dayStart) }
+            val completed = active.count { g ->
+                isGoalCompletedOnDay(g, logsByGoal[g.id].orEmpty(), msByGoal[g.id].orEmpty(), dayStart)
+            }
+            return completed to active.size
+        }
+
+        val (selectedDone, selectedTotal) = countsForDay(selectedDay)
+        val weekStart = DateUtils.startOfWeek(selectedDay, weekStartDay)
+        val dayNames = DateUtils.weekDayShortNames(weekStartDay)
+        val dayColors = listOf("pink", "blue", "yellow", "lavender", "pink", "blue", "yellow")
+        val buckets = dayNames.mapIndexed { idx, name ->
+            val dayMillis = DateUtils.addDays(weekStart, idx)
+            val (done, total) = countsForDay(dayMillis)
+            DayBucket(label = name, count = done, colorKey = dayColors[idx], totalCount = total)
+        }
+        return Triple(selectedDone, selectedTotal, buckets)
+    }
+
+    /**
+     * Computes Tasks Weekly Progress for a specific week offset (0 = current week, -1 = last week, etc.).
+     * For each day:
+     * - total = tasks due that day (no due date -> created that day)
+     * - done = completed ones among those tasks
+     */
+    fun computeTasksWeeklyProgress(
+        tasks: List<TaskEntity>,
+        weekOffset: Int,
+        todayStartMillis: Long = DateUtils.startOfDayMillis(),
+        weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    ): TasksWeeklyProgress {
+        val baseWeekStart = DateUtils.startOfWeek(todayStartMillis, weekStartDay)
+        val weekStart = DateUtils.addDays(baseWeekStart, weekOffset * 7)
+        val weekEnd = DateUtils.addDays(weekStart, 6)
+        val labels = DateUtils.weekDayLetters(weekStartDay)
+        val totals = IntArray(7)
+        val dones = IntArray(7)
+
+        val weekEndExclusive = DateUtils.addDays(weekStart, 7)
+        tasks.forEach { task ->
+            val assignedDay = DateUtils.startOfDayMillis(task.dueDateMillis ?: task.createdAt)
+            if (assignedDay in weekStart until weekEndExclusive) {
+                val idx = DateUtils.dayOfWeekIndex(assignedDay, weekStartDay)
+                totals[idx]++
+                if (task.isDone) dones[idx]++
+            }
+        }
+
+        val days = labels.mapIndexed { idx, label ->
+            val dayMillis = DateUtils.addDays(weekStart, idx)
+            TasksWeekDayProgress(
+                label = label,
+                done = dones[idx],
+                total = totals[idx],
+                isToday = dayMillis == todayStartMillis,
+            )
+        }
+        val rangeLabel = "${DateUtils.formatShortDate(weekStart)} – ${DateUtils.formatShortDate(weekEnd)}"
+        return TasksWeeklyProgress(
+            weekStartMillis = weekStart,
+            weekEndMillis = weekEnd,
+            dateRangeLabel = rangeLabel,
+            totalDone = dones.sum(),
+            totalTasks = totals.sum(),
+            days = days,
+        )
+    }
+
+    /**
+     * Keeps existing Sway v1.0.1 achievement rules (kept for compatibility with existing tests):
      * - Early Bird: at least 1 task completed before 8 AM
      * - Task Master: 50 tasks completed
      * - Deep Focus: 600 focus minutes (10 hours)

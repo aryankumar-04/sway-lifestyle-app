@@ -56,6 +56,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -100,6 +103,33 @@ fun Modifier.swayPressScale(
     }
 }
 
+/**
+ * Tracks a composable's center normalized to the root window as a [TransformOrigin] so overlays
+ * and editors can expand from and shrink back into the exact tapped element.
+ */
+@Composable
+fun rememberOriginTracker(onOriginReady: ((TransformOrigin) -> Unit)?): Pair<Modifier, () -> Unit> {
+    var latestOrigin by remember { mutableStateOf(TransformOrigin.Center) }
+    val measureMod = if (onOriginReady != null) {
+        Modifier.onGloballyPositioned { coords ->
+            val root = coords.findRootCoordinates()
+            val rootW = root.size.width.toFloat()
+            val rootH = root.size.height.toFloat()
+            if (rootW > 0f && rootH > 0f) {
+                val rect = coords.boundsInRoot()
+                latestOrigin = TransformOrigin(
+                    pivotFractionX = (rect.center.x / rootW).coerceIn(0f, 1f),
+                    pivotFractionY = (rect.center.y / rootH).coerceIn(0f, 1f),
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
+    val notify: () -> Unit = { onOriginReady?.invoke(latestOrigin) }
+    return measureMod to notify
+}
+
 /** Pressable circular icon button with single surface layer and 48dp minimum touch target. */
 @Composable
 fun SwayCircleIconButton(
@@ -110,14 +140,17 @@ fun SwayCircleIconButton(
     size: Dp = 52.dp,
     iconSize: Dp = 22.dp,
     testTag: String? = null,
+    onOriginCaptured: ((TransformOrigin) -> Unit)? = null,
 ) {
     val colors = SwayTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val bg = if (colors.isDark) colors.surfaceCard else colors.surface
+    val (originMod, captureOrigin) = rememberOriginTracker(onOriginCaptured)
 
     Box(
         modifier = modifier
+            .then(originMod)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .swayPressScale(pressed)
             .size(size.coerceAtLeast(48.dp))
@@ -129,7 +162,10 @@ fun SwayCircleIconButton(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = true),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    captureOrigin()
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -295,6 +331,8 @@ fun SwayTopHeader(
     greetingText: String? = null,
     firstActionTag: String = "header_action_1",
     secondActionTag: String = "header_action_2",
+    onFirstActionOrigin: ((TransformOrigin) -> Unit)? = null,
+    onSecondActionOrigin: ((TransformOrigin) -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -316,12 +354,14 @@ fun SwayTopHeader(
                 contentDescription = firstActionDescription,
                 onClick = onFirstActionClick,
                 testTag = firstActionTag,
+                onOriginCaptured = onFirstActionOrigin,
             )
             SwayCircleIconButton(
                 icon = secondActionIcon,
                 contentDescription = secondActionDescription,
                 onClick = onSecondActionClick,
                 testTag = secondActionTag,
+                onOriginCaptured = onSecondActionOrigin,
             )
         }
     }

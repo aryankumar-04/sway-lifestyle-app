@@ -267,10 +267,13 @@ fun FocusTimeSheet(
     val colors = SwayTheme.colors
     val haptics = LocalSwayHaptics.current
     var activeTab by rememberSaveable { mutableStateOf("timer") } // "timer" | "manual" | "history"
-    val linkableGoals = remember(goals) {
-        goals.filter { it.goalType == GoalType.STUDY || it.unit.equals("minutes", ignoreCase = true) || it.unit.equals("hours", ignoreCase = true) }
+    var selectedGoalId by rememberSaveable(goals.size) {
+        mutableStateOf(
+            timerState.linkedGoalId?.takeIf { id -> goals.any { it.id == id } }
+                ?: goals.firstOrNull()?.id?.takeIf { goals.size == 1 },
+        )
     }
-    var selectedGoalId by rememberSaveable { mutableStateOf(timerState.linkedGoalId) }
+    val hasValidGoalSelection = selectedGoalId != null && goals.any { it.id == selectedGoalId }
     var selectedMinutes by rememberSaveable { mutableIntStateOf(25) }
     var customMinutesText by rememberSaveable { mutableStateOf("") }
     var manualMinutesText by rememberSaveable { mutableStateOf("") }
@@ -403,13 +406,16 @@ fun FocusTimeSheet(
                                     .onFocusChanged { isCustomMinFocused = it.isFocused },
                             )
                         }
-                        if (linkableGoals.isNotEmpty()) {
-                            Text("Link to goal (optional)", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
+                        if (goals.isEmpty()) {
+                            Text(
+                                text = "Create a goal first",
+                                style = SwayTextStyles.labelMd,
+                                color = colors.danger,
+                            )
+                        } else {
+                            Text("Choose a goal *", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item {
-                                    SwayFilterPill("None", selectedGoalId == null, { selectedGoalId = null })
-                                }
-                                items(linkableGoals, key = { it.id }) { g ->
+                                items(goals, key = { it.id }) { g ->
                                     SwayFilterPill(g.title, selectedGoalId == g.id, { selectedGoalId = g.id })
                                 }
                             }
@@ -417,9 +423,9 @@ fun FocusTimeSheet(
                         val effectiveMin = customMinutesText.toIntOrNull()?.coerceIn(1, 300) ?: selectedMinutes
                         val validCustom = customMinutesText.isBlank() || (customMinutesText.toIntOrNull() ?: 0) in 1..300
                         SwayPrimaryButton(
-                            text = "Start ${effectiveMin}m Timer",
-                            enabled = validCustom,
-                            onClick = { onStartTimer(effectiveMin, selectedGoalId) },
+                            text = if (goals.isEmpty()) "Create a goal first" else "Start ${effectiveMin}m Timer",
+                            enabled = validCustom && hasValidGoalSelection,
+                            onClick = { if (hasValidGoalSelection) onStartTimer(effectiveMin, selectedGoalId) },
                             testTag = "focus_start_button",
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -484,7 +490,7 @@ fun FocusTimeSheet(
 
                 "manual" -> {
                     val parsedMin = manualMinutesText.toIntOrNull()
-                    val isValid = parsedMin != null && parsedMin in 1..600
+                    val isValid = parsedMin != null && parsedMin in 1..600 && hasValidGoalSelection
                     val canSave = SwaySaveRules.computeCanSave(
                         isNew = true,
                         isValid = isValid,
@@ -515,19 +521,22 @@ fun FocusTimeSheet(
                             .fillMaxWidth()
                             .onFocusChanged { isManualNoteFocused = it.isFocused },
                     )
-                    if (linkableGoals.isNotEmpty()) {
-                        Text("Link to goal (optional)", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
+                    if (goals.isEmpty()) {
+                        Text(
+                            text = "Create a goal first",
+                            style = SwayTextStyles.labelMd,
+                            color = colors.danger,
+                        )
+                    } else {
+                        Text("Choose a goal *", style = SwayTextStyles.labelMd, color = colors.onSurfaceMuted)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                SwayFilterPill("None", selectedGoalId == null, { selectedGoalId = null })
-                            }
-                            items(linkableGoals, key = { it.id }) { g ->
+                            items(goals, key = { it.id }) { g ->
                                 SwayFilterPill(g.title, selectedGoalId == g.id, { selectedGoalId = g.id })
                             }
                         }
                     }
                     SwayPrimaryButton(
-                        text = "Save Session",
+                        text = if (goals.isEmpty()) "Create a goal first" else "Save Session",
                         enabled = canSave,
                         isSaving = isSavingManual,
                         onClick = {
@@ -583,7 +592,7 @@ fun FocusTimeSheet(
                                         }.joinToString(" \u2022 ")
                                         Text(sub, style = SwayTextStyles.bodySm, color = colors.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    IconButton(onClick = { pendingDeleteSession = item }) {
+                                    IconButton(onClick = { haptics.soft(); pendingDeleteSession = item }) {
                                         Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete session", tint = colors.danger, modifier = Modifier.size(18.dp))
                                     }
                                 }

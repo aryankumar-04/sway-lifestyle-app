@@ -586,12 +586,10 @@ class SwayRepository(
         )
         if (linkedGoalId != null && linkedGoalId > 0L) {
             val goal = dao.getAllGoals().firstOrNull { it.id == linkedGoalId }
-            if (goal != null) {
-                val creditAmount = if (goal.unit.equals("hours", ignoreCase = true)) {
-                    safe / 60.0
-                } else {
-                    safe.toDouble()
-                }
+            val isMinutes = goal?.unit?.equals("minutes", ignoreCase = true) == true
+            val isHours = goal?.unit?.equals("hours", ignoreCase = true) == true
+            if (goal != null && (isMinutes || isHours)) {
+                val creditAmount = if (isHours) safe / 60.0 else safe.toDouble()
                 dao.insertGoalLog(
                     GoalLogEntity(
                         goalId = linkedGoalId,
